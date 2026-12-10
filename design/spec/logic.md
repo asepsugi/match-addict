@@ -3416,7 +3416,10 @@ toast; `T`, PIN, sesi tab tetap (19.3a langkah 23). Penonton (R3, `since` = `rev
 Selesai, Hapus & mulai baru, dan serah berikutnya (AC-CH26). `hostApp` baru diperbarui saat host baru menulis; sama
 `MAJOR.MINOR` karena syarat R16.
 
-### 22.8b Host baru di browser dalam-app → "Buka di browser" (keputusan 178 (3), frame menyusul)
+### 22.8b Host baru di browser dalam-app → "Buka di browser" (keputusan 178 (3), frame 24be)
+
+**Keputusan 179:** selama turnamen hasil serah masih dibuka di browser dalam-app, toast + tombol muncul lagi setiap
+Jadwal dibuka (bukan sekali); iPhone yang terbukti (CH-17) tidak bisa membuka browser luar → tanpa tombol, tanpa teks.
 
 Masalahnya data, bukan tampilan: WebView dalam-app (WhatsApp, Instagram, Facebook, LINE) punya wadah simpanan sendiri,
 bisa sementara, dan **tidak** berbagi IndexedDB dengan browser HP. Host baru yang mengklaim di sana menyimpan turnamen
@@ -3548,7 +3551,7 @@ dialog/sheet tetap terbuka dengan "Menyimpan…", tanpa frame baru), **Q-3** (ke
   "Co-host 1 tidak bisa menerima · belum diserahkan" (fakta, tanpa penjelasan, pola 19.4 o). Sampai dijawab app memakai
   "Co-host 1 tidak terhubung · belum diserahkan" (teks yang sudah ada). Hanya mungkin lewat bug atau web dirilis di
   tengah malam main.
-- **[Q-5] (hanya kalau CH-17 membuktikannya)** Di iPhone, browser dalam-app yang tidak bisa membuka Safari (atau
+- **[Q-5, dijawab keputusan 179: tanpa tombol, tanpa teks tambahan] (hanya kalau CH-17 membuktikannya)** Di iPhone, browser dalam-app yang tidak bisa membuka Safari (atau
   `SFSafariViewController` yang tidak terdeteksi) tidak mendapat "Buka di browser"; host baru di sana kehilangan turnamen
   kalau wadahnya dibersihkan. Rekomendasi: terima tanpa teks tambahan (pola keputusan 178: hanya fakta + aksi), cukup
   catat di uji HP host. Tidak menahan kode.

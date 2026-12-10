@@ -1246,6 +1246,10 @@ Pertanyaan terbuka:
      baru); (4) subjudul HP host bertag co-host yang sudah diakhiri = "Americano 21 · diakhiri" (24aq/24ar). Perbaikan
      teknis wajib dari security (#1–#3, #5–#6) dan dba (urutan tulis klaim, `claimUndo`, `canPromote`) masuk spec §22
      tanpa keputusan host.
+179. **"Buka di browser" berulang + iPhone** (2026-12-10, host: "setuju"): selama turnamen hasil serah masih dibuka di
+     browser dalam-app, toast "Sekarang host turnamen ini" dengan tombol "Buka di browser" muncul lagi setiap kali Jadwal
+     dibuka (24be); kalau uji perangkat (CH-17) membuktikan iPhone tidak bisa membuka browser luar dari browser
+     dalam-app, tombol tidak ditampilkan di sana, tanpa teks tambahan (Q-5 spec).
 ---
 
 ## 11. Jawaban User (Dasar Keputusan)

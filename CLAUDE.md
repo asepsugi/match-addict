@@ -16,7 +16,7 @@ dan kata "mabar" sebagai istilah (main bareng) di teks maupun contoh nama turnam
   (keputusan 93–103, 2026-11-17), hi-fi 19a–22r; §17 Kosongkan skor / Hapus WO + perilaku kecil (keputusan 113–121,
   2026-11-18; keputusan 127–128 2026-11-20; task KS-n di `docs/tasks.md`); §18 Point % (keputusan 122–126, 129,
   2026-11-20; hi-fi belum, task RP-n); keputusan 133–134 (2026-11-23, PATCH 3.9.1); 3.10.0 Group - Playoff fleksibel + batas 32 (keputusan
-  135–160, 2026-11-23…24), hi-fi 23a–23w + bagan 21* baru. §19 Co-host (keputusan 163–178, 2026-12-10), hi-fi 24a–24bd.
+  135–160, 2026-11-23…24), hi-fi 23a–23w + bagan 21* baru. §19 Co-host (keputusan 163–179, 2026-12-10), hi-fi 24a–24bd.
 - `design/hifi.html` — **hi-fi v2 final** (disetujui host 2026-10-21): Fondasi, Komponen, ±400 frame layar 390×844 dan
   lembar gambar (per 2026-11-23) + catatan perilaku, Cakupan. Acuan visual dan perilaku untuk semua pekerjaan UI. File ±2,9 MB (per
   2026-11-23; lantai poster dihasilkan `tool/hifi_court_floor.py`): **jangan dibaca utuh**; baca frame dengan `tool/hifi_frame.py <id>…` (markup + catatan + CSS yang mengenainya).
@@ -145,7 +145,7 @@ Logika, provider, persistensi, dan platform di `docs/` berlaku; tampilan mengiku
   Gelombang 0–6 selesai (A15-3 skala teks ≤ 1,3 eaad62d, hi-fi v115); rilis 3.10.0+28 live 2026-11-24 (9b619f4). Sisa: uji 3 grup + wildcard dan skala teks besar di HP (host) —
   `docs/tasks.md` atas.
 - 3.11.0 (MINOR) Co-host (HP kedua isi skor/WO/Buat round lewat relay, tanpa login, maks 2): PRD §19 + keputusan
-  163–178 (2026-12-10), hi-fi 24a–24bd (v118); spec `logic.md` §22 + task CH-n. Revisi 169–177 (wewenang diperluas,
+  163–179 (2026-12-10), hi-fi 24a–24bd (v118); spec `logic.md` §22 + task CH-n. Revisi 169–177 (wewenang diperluas,
   PIN, serah host) di PRD/hi-fi/spec; berikutnya security + dba review spec, lalu kode (task CH-0–CH-14).
 
 ## Area docs

@@ -6,7 +6,7 @@ sedang direvisi desainer (**id frame menyusul**, CH-D). **Spec teknis: `design/s
 R1–R18 22.3, gerbang `_commit` 22.4, slot terakhir 22.4a, sync + cek sempit 22.5, data 22.6, mode co-host + PIN
 22.7/22.7a, alur host 22.8, serah 22.8a, data test 22.12, jebakan 22.13). Status 2026-12-10: spec + task direvisi
 (tech-lead) untuk keputusan 169–176. `schemaVersion` tetap 2; kalau dba harus menaikkannya → berhenti, MAJOR, kembali
-ke host. Q-1–Q-3 terjawab (keputusan 169, 172, 173); Q-4 terjawab keputusan 177; terbuka: Q-5 (iPhone tanpa
+ke host. Q-1–Q-3 terjawab (keputusan 169, 172, 173); Q-4 terjawab keputusan 177; Q-5 terjawab keputusan 179 (iPhone tanpa
 "Buka di browser", hanya kalau CH-17 membuktikannya) — `logic.md` 22.11. **Revisi 2026-12-10 (keputusan 178)**: review
 security (#1–#7 wajib/murah → I-CH8, I-CH9, 22.3, 22.5.4; #8–#11 + `qr` → `docs/security.md` → Co-host) dan dba
 (usulan (a)–(e) diterima → 22.6, 22.8a) masuk spec; task baru CH-0b, CH-15, CH-16, CH-17.
