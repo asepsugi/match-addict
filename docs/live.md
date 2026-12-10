@@ -8,6 +8,12 @@ Host membagikan link `asepsugi.github.io/match-addict/#/live/KODE`; pemain lain 
 browser, baca saja, Fixed dan Mixed. Preview link WhatsApp generik "Mabar": GitHub Pages statis, tidak bisa OG tag per
 turnamen.
 
+**Co-host 3.11.0 (rencana, belum ada kode):** protokol relay baru (token co-host + PIN 4 angka dengan 5 percobaan per
+link, sesi tab di `sessionStorage`, `If-Match`/`rev`, takeover, Keluar & mulai baru, serah host dua tahap dengan batas
+20 detik), gerbang `_commit`, cek sempit data co-host di HP host, dan `SharedSyncController` ditulis di
+`design/spec/logic.md` §22 (keputusan 163–176); task CH-n di `docs/tasks.md`. Bagian di bawah ini tetap menggambarkan
+3.10 sampai CH-12 memperbaruinya.
+
 ## Relay
 
 - **Tanpa database**: `relay/src/index.js` (Cloudflare Worker + satu Durable Object per kode, paket gratis) hanya

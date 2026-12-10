@@ -2813,3 +2813,902 @@ Satu helper murni + satu widget, dipakai poster **dan** Klasemen (jangan dua sal
 4. Catatan 23s–23u masih "rekomendasi, menunggu konfirmasi host" padahal keputusan 154 sudah mengonfirmasi; catatan 23t
    menyebut tukar hanya "segrup dengan J1" (G15: juga WC2 segrup J2). Bukan pertentangan perilaku; designer merapikan
    catatan saat render berikutnya.
+
+## 22. Co-host · HP kedua ikut mengisi skor & membuat round (rencana 3.11.0, MINOR)
+
+Keputusan host 163–176 (PRD §19: C1–C14, tabel 19.2, 19.3, 19.3a, 19.4 a–o, contoh 19A–19Q, AC-CH1–AC-CH30), hi-fi
+24a–24aj (spec layar `design/spec/screens/24-co-host-3-11-0.md`). Frame untuk keputusan 169–176 (layar PIN, "Link
+mati", toast data tidak sah, dialog serah, toast serah, "Keluar & mulai baru") sedang direvisi desainer: **id frame
+menyusul**; golden yang bergantung padanya menunggu (task CH-D). Bagian ini menulis keputusan **teknis** (tech-lead
+2026-12-10, direvisi hari yang sama untuk keputusan 169–176); aturan produk tetap di PRD. ID test = ID PRD (`AC-CH5 19B
+…`) + id frame kalau angkanya dari frame (`24y …`). Task CH-n: `docs/tasks.md`. `schemaVersion` tetap **2** (22.6);
+kalau dba menemukan alasan menaikkannya → berhenti, MAJOR, kembali ke host. Pertanyaan yang masih terbuka: 22.11.
+
+Ringkas: relay = satu Durable Object per kode live (tidak berubah), ditambah **daftar co-host** (hash token, hash PIN,
+hitungan PIN salah, hash sesi tab, bendera dari HP co-host), **nomor versi `rev` untuk tulis bersyarat** (`If-Match`),
+**`meta`** (penghitung perubahan daftar co-host dan serah), dan **serah host dua tahap** (host meminta → co-host yang
+ditunjuk mengklaim dalam 20 detik → kunci host berganti dalam satu tulisan). Di app, semua mutator `TournamentController`
+berakhir di satu gerbang `_commit(next)`: mode sendiri = `state = next` seperti 3.10; mode bersama = kirim bersyarat,
+tunggu, baru `state = next`. Logika domain tidak berubah dan tidak diduplikasi (C12). HP host hanya menolak data yang
+rusak, turnamen lain, `MAJOR.MINOR` lain, atau `createdAt` berubah (C13); isi lain tidak diperiksa (keputusan 169).
+
+Yang berubah dari spec awal (keputusan 163–168) karena 169–176: `HostOwnedGuard` **dihapus**, diganti cek sempit
+22.5.3; Akhiri tidak lagi `?revoke=all` (`CommitAction.finish` hilang); `close()` (Selesai) terjadi di mode bersama dan
+sync host mengikuti turnamen di slot terakhir (22.4a); PIN + sesi tab (22.2, 22.7a, R13–R14); Keluar & mulai baru (R15);
+serah host (22.8a, R16–R18); HP co-host membuka Hive **baca saja** (22.7). Q-1–Q-3 terjawab (keputusan 169, 172, 173).
+
+Revisi review security + dba (2026-12-10, keputusan 178; ringkasan security di `docs/security.md` → Co-host, dba di
+`docs/data.md` → Co-host): permukaan relay = persis tabel R1–R18, DO hanya dibuat lewat jalur internal, `gen` per
+live (I-CH9, security #1); semua handler DO atomik (I-CH8, #2); batas ukuran turnamen sebagai "rusak" di codec
+(22.5.4, #3); R17 menolak `tokenHash` janggal (#4); R2 menulis `hostApp`/`tid` (#5); body dibaca terbatas lewat stream (#6);
+`Cache-Control: no-store` (#7); sesi tab berumur 24 jam (keputusan 178 (1)); urutan tulis klaim + `claimUndo`, box
+dibuka ulang, `canPromote`, `LiveSession.fromJson` per kunci (dba (a)–(e), 22.6, 22.8a); "Buka di browser" untuk
+browser dalam-app (keputusan 178 (3), 22.8b, frame menyusul).
+
+### 22.1 Istilah & invariant
+
+- **Mode sendiri** = 3.10 persis (AC-CH1): offline-first, live opsional, `LiveHostController` mengirim tanpa syarat,
+  HP host tidak pernah membaca relay. **Mode bersama** (HP host) = `LiveSession.coHosts` tidak kosong (C3; termasuk
+  entri "Link mati", keputusan 171), apa pun slot turnamennya (aktif atau terakhir, 22.4a).
+- `rev` (relay) = versi data; naik 1 tiap tulisan payload yang diterima. `meta` = naik 1 tiap daftar co-host berubah
+  (undang, cabut, cabut semua, takeover, lepas, link mati, PIN benar pertama kali, laporan bendera yang mengubah nilai)
+  dan tiap peristiwa serah (minta, klaim, tolak). Keduanya bilangan bulat ≥ 1 / ≥ 0, tidak pernah turun selama DO
+  hidup. Serah **tidak** menaikkan `rev` (C14).
+- **I-CH1** Di mode bersama tidak ada `state =` di HP mana pun selain (a) hasil tulisan yang diterima relay
+  (`state = next` dengan `next` = payload yang baru diterima) atau (b) adopsi salinan relay yang lebih baru. Tidak ada
+  perubahan yang tampil lalu ditarik (C5, AC-CH8). Pengecualian lokal tanpa isi baru: `close()` (22.4a) dan pelepasan
+  serah (22.8a).
+- **I-CH2** Satu `_commit` berjalan sekaligus per HP; selama berjalan hasil pengambilan berkala tidak diadopsi.
+- **I-CH3** Token co-host tidak pernah bisa: menghapus live, mengundang, mencabut co-host lain, meminta serah, menulis
+  tanpa `If-Match`, atau menulis tanpa sesi PIN yang sah (AC-CH18, AC-CH30). Satu-satunya pelepasan yang diterimanya =
+  slotnya sendiri (R15); satu-satunya klaim = serah yang ditujukan ke slotnya (R17). Token yang dicabut, dilepas, atau
+  mati karena PIN tidak pernah hidup lagi, juga kalau slotnya dipakai ulang (AC-CH11, AC-CH20).
+- **I-CH4** HP host hanya mengadopsi payload relay yang lolos decode ketat **dan** cek sempit 22.5.3. HP co-host
+  membuka Hive **baca saja** (bendera turnamen aktif, U-CH25) dan tidak menulis apa pun ke sana kecuali di langkah
+  klaim serah (22.8a); token + sesi tab co-host hanya di URL, `sessionStorage` tab itu, dan memori (22.7a). HP host
+  tidak pernah menyimpan token co-host maupun PIN.
+- **I-CH5** Tulisan host tanpa `If-Match` = **takeover**: relay mencabut semua co-host lalu menimpa payload. Ini
+  satu-satunya jalan host 3.10 dan host 3.11 mode sendiri menulis, jadi host lama tetap jalan (keputusan 167, 19.8) dan
+  "Cabut semua tanpa internet" tersambung sendiri saat online (19F).
+- **I-CH6 (keputusan 175)** Di relay selalu **tepat satu** `tokenHash` host. Serah mengganti `tokenHash` dan
+  menghapus slot penerima dalam **satu** `storage.put` (R17); klaim setelah batas 20 detik (jam relay) ditolak. HP yang
+  mendapati `hostKey` amplop ≠ kunci tokennya sendiri bukan host lagi dan melepas turnamen itu (22.8a). Penerima
+  **menyimpan dulu, baru mengklaim**, supaya token host baru tidak pernah hanya hidup di memori (nol host).
+- **I-CH7 (keputusan 171, 174)** Cek PIN + hitungan salah atomik per DO: hash PIN dihitung **sebelum**
+  `storage.get`, lalu baca → bandingkan → tulis tanpa `await` lain di antaranya (input gate DO menahan permintaan lain
+  selama operasi storage). Hitungan per link, dari HP mana pun, tidak pernah turun (PIN benar tidak mereset);
+  `fails = 5` → `dead` permanen, sesi aktif slot itu ikut mati (keputusan 178 (2), risiko DoS diterima).
+- **I-CH8 (security #2) Setiap handler DO atomik**, bukan hanya R13 dan R16–R18. Urutan wajib: (1) semua kerja
+  non-storage dulu: baca body + cek ukuran, `JSON.parse`, cek bentuk, **semua** SHA-256 (token, sesi, PIN), acak
+  (`T`, PIN, `S`, `gen`); (2) `storage.get('live')`; (3) cek + hitung nilai baru tanpa `await` (perbandingan
+  waktu-konstan `crypto.subtle.timingSafeEqual` sinkron); (4) **satu** `storage.put` (+ `setAlarm`/`deleteAlarm`/
+  `deleteAll`, semuanya operasi storage). Di antara (2) dan (4) tidak ada `await` lain: `crypto.subtle.digest`,
+  `request.text()`, dan `fetch` membuka input gate DO, sehingga dua `PUT If-Match: "52"` paralel sama-sama melihat
+  `rev` 52 dan dua-duanya 200 (19D: satu tulisan hilang). Berlaku juga untuk pembersihan TTL di `load()` dan R1/R2
+  (DO baru). `blockConcurrencyWhile` hanya kalau satu handler tidak bisa ditulis dengan urutan ini (tidak ada yang
+  diketahui sekarang).
+- **I-CH9 (security #1) Permukaan relay = tabel 22.3, tidak lebih.** Worker meneruskan ke DO hanya pasangan
+  (metode, path) R3–R18; DO baru **hanya** dibuat lewat URL internal `https://live/create` dari `create()` Worker
+  (R1/R2), dan DO membaca header internal (`X-Token-Hash`) hanya kalau `url.pathname === '/create'`. Tiap
+  DO mendapat `gen` acak (16 hex, `crypto.getRandomValues` di DO) saat dibuat. HP host/co-host yang mendapati `gen` amplop ≠ `gen`
+  yang dikenalnya memperlakukan live itu **hilang** (seperti 404): tidak pernah adopsi, tidak pernah pelepasan serah.
+
+### 22.2 Bentuk link, token, PIN
+
+- Link co-host: `https://asepsugi.github.io/match-addict/#/co/K7M2QX-<T>`; frame 24f memakai contoh pendek
+  (`K7M2QX-4HTW9R`), bentuk final ini (catatan 24f: "frame memakai contoh"). `K7M2QX` = kode live (penonton tetap
+  `#/live/K7M2QX`). **PIN tidak pernah ada di link, QR, maupun teks Bagikan link** (keputusan 171).
+- `T` = **20 karakter** dari alfabet kode live (`23456789ABCDEFGHJKMNPQRSTUVWXYZ`, tanpa 0/O/1/I/L), acak
+  `crypto.getRandomValues` di relay. `T[0..4)` = **id publik** co-host (tampil di amplop untuk deteksi dicabut);
+  16 karakter sisanya ≈ 79 bit rahasia. Tebakan online dibatasi kuota relay (100.000 permintaan/hari, umur 3 hari) →
+  peluang menebak ≈ 300.000 ÷ 31¹⁶ ≈ 4·10⁻¹⁹. Huruf kecil diterima, dinormalkan ke besar (pola `LiveRelay.codeIn`).
+- **PIN** = 4 angka `0000–9999`, dibuat relay saat undang dari `crypto.getRandomValues` tanpa bias (Uint16, tolak
+  ≥ 60.000, lalu mod 10.000), dikembalikan **sekali** di jawaban R2/R9 dan hanya ditampilkan di sheet undangan (tidak
+  disimpan di HP host, keputusan 168). Relay menyimpan `pinHash = SHA-256(T + ":" + PIN)` dan membandingkan
+  waktu-konstan (`crypto.subtle.timingSafeEqual` atas byte hash). Storage DO hanya memegang `SHA-256(T)`, bukan `T`,
+  jadi `pinHash` tidak bisa ditebak offline tanpa `T` (≈ 79 bit; koreksi security #9). Perlindungan PIN bagi pemegang
+  link = hitungan salah I-CH7 (S7). Peluang tebak 5 ÷ 10.000 per link.
+- **Sesi tab `S`** = 20 karakter alfabet yang sama, dibuat relay **tiap** PIN benar (R13), disimpan sebagai
+  `{h: SHA-256(S), exp}` (`sess`, ≤ 4 per slot, yang tertua dibuang). **`exp` = jam relay saat R13 + 24 jam**
+  (86.400.000 ms, keputusan 178 (1)); sesi dengan `exp ≤ Date.now()` tidak berlaku (401 `pin` → layar PIN lagi) dan
+  dibuang pada `put` berikutnya slot itu. Tidak diperpanjang oleh pemakaian (umur tetap dari PIN benar; malam main
+  ±3 jam selalu muat). Kredensial tulis co-host = `Authorization: Bearer T.S`; `T` saja hanya berlaku untuk cek PIN
+  (R13). Sesi dibuat per PIN benar (bukan satu sesi tetap) supaya relay tidak perlu menyimpan rahasia yang bisa
+  dikembalikan; 5 tab yang masuk dengan link sama membuang sesi tab pertama (tab itu ditanya PIN lagi). Umur 24 jam
+  menutup S8 (`sessionStorage` dipulihkan browser / tab diduplikat tetap hidup paling lama sehari).
+- Token host tidak berubah (64 hex, `LiveSession.token`). Relay membedakan dari bentuknya: 64 hex = host;
+  `[A-Z2-9]{20}` = co-host tanpa sesi; `[A-Z2-9]{20}\.[A-Z2-9]{20}` = co-host bersesi; bentuk lain → 401.
+- **`hostKey`** = 8 karakter hex pertama `tokenHash`, publik di amplop. Dipakai HP mana pun untuk tahu apakah token
+  host yang dipegangnya masih berlaku tanpa permintaan bertoken (pelepasan dan konfirmasi klaim, 22.8a). Prefiks hash
+  dari token 256 bit tidak membuka apa pun (S10). Karena `tokenHash` R17 dipilih klien, relay menolak hash yang
+  prefiksnya sama dengan `hostKey` sekarang (security #4), jadi `hostKey` selalu berganti saat serah.
+- **`gen`** = 16 hex acak per DO, dibuat DO di R1/R2 (atau R9 untuk DO lama tanpa `gen`), publik di amplop dan
+  jawaban R1/R2/R9, disimpan host di `LiveSession.gen` (22.6). Bukan rahasia: tidak bisa dipilih penyerang, jadi DO
+  yang dibuat ulang dengan kode yang sama (setelah 3 hari, atau lewat celah relay) terlihat sebagai live lain (I-CH9).
+- Panjang link ±72 karakter → QR versi 4–5; QR di sheet 24f tetap 203 pt (modul ±6 pt), cukup dipindai dari HP lain.
+- Kenapa token di fragment: fragment tidak dikirim ke GitHub Pages dan tidak ikut `Referer`; router app tidak menulis
+  riwayat (`_NoBrowserHistory`), jadi fragment tetap `#/co/…` selama tab hidup dan muat ulang/tab dipulihkan tetap
+  co-host (19.3 langkah 7). Risiko yang tersisa (riwayat browser, tangkapan layar address bar) ditutup PIN (S2, S8).
+
+### 22.3 Protokol relay (`relay/src/index.js`)
+
+Isi DO (`storage 'live'`), kunci baru opsional supaya DO 3.10 yang sedang hidup tetap terbaca:
+`{tokenHash, rev, payload, updatedAt, meta = 0, at, gen?, hostApp?, tid?, by = 0, cohosts = [], handover?, handed?, declined?}`.
+- `at` = jam (ms, jam relay) tulisan payload terakhir yang diterima; `hostApp` = `appVersion` payload tulisan host
+  terakhir (R2, R5, R6, R9 dengan payload); `tid` = `tournament.id` payload yang sama; `by` = 0 host, 1/2 nomor co-host
+  penulis terakhir; `gen` = 22.2 (tidak ada di DO buatan relay 3.10; diisi R9 pertama).
+- `updatedAt` (umur 3 hari, alarm) diperbarui tiap tulisan payload dan tiap undang/cabut oleh host; **tidak** oleh
+  R13–R18 (PIN, laporan bendera, lepas, serah: 19.5 "umur dihitung dari kiriman terakhir, bukan dari serah").
+- Entri `cohosts`: `{slot, id, hash, pinHash, fails = 0, dead = false, sess = [], ready = false, app = null,
+  active = false}`. `hash` = SHA-256 hex token co-host utuh (plaintext tidak pernah disimpan, sama dengan token host);
+  `sess` = `[{h, exp}]` hash sesi tab + kedaluwarsa (≤ 4, 22.2); `ready` = PIN pernah benar; `app`/`active` = laporan terakhir HP co-host (R13/R14):
+  `appVersion` app itu dan "simpanan browser ini punya turnamen berjalan".
+- `handover = {slot, until}` = serah tertunda, `until` = jam relay saat R16 + 20.000 ms; dianggap tidak ada kalau
+  `until ≤ Date.now()`. `handed` = slot serah terakhir yang berhasil; `declined = {slot, reason}` = serah terakhir
+  yang ditolak HP co-host (dikosongkan R16 berikutnya).
+
+Amplop baca (dipakai `GET` 200, `412`, `DELETE …/cohosts*`, R15):
+`{rev, payload, meta, gen, cohosts: [{slot, id, dead, ready, app, active}], hostApp, hostKey, by, at, handover: {slot} | null,
+handed, declined}` — tanpa `until`, `hash`, `pinHash`, `fails`, `sess`. `gen` null hanya untuk DO lama tanpa co-host. Penonton 3.10 hanya membaca `rev` dan `payload`
+(`live_relay.dart:126`), kunci tambahan aman.
+
+| # | Permintaan | Token | Aturan | Jawaban |
+|---|---|---|---|---|
+| R1 | `POST /live` | – | seperti 3.10 + `gen` (Worker membuat token + hash, lalu `https://live/create`; DO membuat `gen` dan mengembalikannya) | `201 {code, token, gen}` (3.10 mengabaikan `gen`) |
+| R2 | `POST /live?cohost=1` | – | live baru **dan** Co-host 1 + PIN dalam satu permintaan (undang saat live mati, 19.3 langkah 3; gagal = tidak ada yang berubah, AC-CH2); menulis `hostApp`, `tid`, `at`, `by = 0` dari payload seperti R5 (security #5) | `201 {code, token, gen, cohost: {slot: 1, token: T, pin}, rev: 1, meta: 1}` |
+| R3 | `GET /live/:code?since=r` | – | tidak berubah (penonton): 204 kalau `r == rev` | `200` amplop · `204` · `404` |
+| R4 | `GET /live/:code?since=r&m=k` | – | host/co-host: 204 hanya kalau `r == rev` **dan** `k == meta` | `200` amplop · `204` · `404` |
+| R5 | `PUT /live/:code` tanpa `If-Match` | host | **takeover** (I-CH5): `cohosts = []`, `handover = null` (meta + 1 kalau tadinya ada), payload ditimpa, `rev + 1`, `by = 0`, `hostApp`, `tid` | `204` (sama dengan 3.10) |
+| R6 | `PUT /live/:code` + `If-Match: "r"` | host | `r == rev` → simpan, `rev + 1`, `by = 0`, `hostApp`, `tid`. Tidak ada parameter `revoke` lagi (keputusan 169: Akhiri tidak mencabut) | `200 {rev, at}` · `412` amplop |
+| R7 | `PUT /live/:code` + `If-Match: "r"` | co-host `T.S` | urutan cek: bentuk (401) → token aktif (`403 {reason: "revoked"}`) → `dead` (`403 {reason: "dead"}`) → `S` ada di `sess` (`401 {reason: "pin"}`) → ukuran (413) → JSON (400) → `hostApp` dan `tid` ada (selain itu `409 {reason: "tournament"}`, security #5) → `appVersion` MAJOR.MINOR = `hostApp` (`409 {reason: "version"}`) → `tournament.id` = `tid` (`409 {reason: "tournament"}`) → `r == rev` (412 amplop) → simpan, `by = slot` | `200 {rev, at}` |
+| R8 | `PUT` co-host tanpa `If-Match` | co-host | ditolak | `428` |
+| R9 | `POST /live/:code/cohosts` | host | slot = nomor terkecil kosong (entri `dead` tetap mengisi slot); 2 terisi → `409 {reason: "full"}`. **Belum ada co-host**: body = payload wajib, ditulis seperti R5. **Sudah ada co-host**: body kosong, payload tidak disentuh. `gen` belum ada (DO relay 3.10) → dibuat DO dan disimpan di `put` yang sama | `201 {slot, token: T, pin, rev, meta, gen}` |
+| R10 | `DELETE /live/:code/cohosts/:slot` | host | hapus entri (idempoten), `handover` ke slot itu ikut hilang, meta + 1 | `200` amplop |
+| R11 | `DELETE /live/:code/cohosts` | host | `cohosts = []`, `handover = null`, meta + 1 | `200` amplop |
+| R12 | `DELETE /live/:code` | host | tidak berubah: semua dihapus (Hentikan, buang turnamen) | `204`; token co-host → `403` |
+| R13 | `POST /live/:code/cohosts/pin` body `{pin, app, active}` | co-host `T` | token aktif (403 revoked) → `dead` (`410 {reason: "dead"}`) → `pin` `^\d{4}$` (400, **tidak** dihitung) → cocok: sesi `{h, exp: now + 24 jam}` baru ke `sess` (≤ 4; yang kedaluwarsa dibuang dulu), `ready = true`, `app`, `active`, meta + 1 kalau `ready`/`app`/`active` berubah → `200 {session: S, slot}`. Salah: `fails + 1`; `fails == 5` → `dead = true`, `sess = []`, `handover` ke slot itu hilang, meta + 1 → `410 {reason: "dead"}`; selain itu `401 {left: 5 − fails}`. PIN benar tidak mengubah `fails` | lihat Aturan · `404` |
+| R14 | `POST /live/:code/cohosts/hello` body `{app, active}` | co-host `T.S` | cek R7 sampai sesi → simpan `app`, `active`; meta + 1 hanya kalau nilainya berubah | `204` · 401/403/404 seperti R7 |
+| R15 | `DELETE /live/:code/cohosts/self` | co-host `T.S` | Keluar & mulai baru (keputusan 170): hapus entri sendiri, `handover` ke slot itu hilang, meta + 1 | `200` amplop · 401/403/404 |
+| R16 | `POST /live/:code/handover` body `{slot}` | host | entri ada (`409 {reason: "gone"}`), `!dead` (`"dead"`), `ready` (`"notReady"`), `app` MAJOR.MINOR = `hostApp` (`"version"`), `!active` (`"active"`) → `handover = {slot, until}`, `declined = null`, meta + 1. Permintaan baru menggantikan yang tertunda | `202 {meta}` · `409 {reason}` · 403/404 |
+| R17 | `POST /live/:code/handover/claim` + `If-Match: "r"`, body `{tokenHash}` (64 hex) | co-host `T.S` | `tokenHash` `^[0-9a-f]{64}$` dan 8 karakter pertamanya ≠ `hostKey` sekarang (selain itu `400`, dicek sebelum `storage.get` kecuali perbandingan `hostKey`, security #4) → cek R7 sampai sesi → `handover` ada, belum lewat, `slot` = slot pemanggil (selain itu `410 {reason: "expired"}`) → `r == rev` (selain itu `412` amplop) → **satu `put`**: `tokenHash` = body, entri pemanggil dihapus, `handed = slot`, `handover = null`, meta + 1. `rev`, payload, `hostApp`, `tid`, `updatedAt`, alarm, entri co-host lain tidak disentuh | `200 {rev, meta, hostKey}` |
+| R18 | `POST /live/:code/handover/decline` body `{reason: "active" \| "invalid"}` | co-host `T.S` | `handover.slot` = pemanggil (selain itu 410) → `handover = null`, `declined = {slot, reason}`, `active = true` kalau `reason == "active"`, meta + 1 | `204` |
+
+- **Rute (I-CH9, security #1)**: Worker mencocokkan (metode, path) dengan daftar tetap sebelum menyentuh DO:
+  `POST /live` (R1/R2, ditangani Worker) · `GET|PUT|DELETE /live/:code` (R3–R8, R12) · `POST|DELETE /live/:code/cohosts`
+  (R9, R11) · `DELETE /live/:code/cohosts/(1|2|self)` (R10, R15) · `POST /live/:code/cohosts/(pin|hello)` (R13, R14) ·
+  `POST /live/:code/handover` (R16) · `POST /live/:code/handover/(claim|decline)` (R17, R18) · `OPTIONS` apa pun → 204
+  CORS. Path dikenal dengan metode lain → `405`; path lain → `404`. DO memakai pemetaan yang sama (switch per path, bukan
+  per metode saja) dan menjawab `404` untuk sisanya; `POST /live/:code` publik **tidak** pernah membuat DO. `create()`
+  Worker tidak meneruskan header klien apa pun ke `https://live/create`.
+- **Ukuran (security #6, menggantikan #7 lama)**: di Worker, sebelum DO, satu fungsi `readBody(request, limit)`:
+  `Content-Length` ada dan > batas → `413` tanpa membaca; selain itu body dibaca **lewat stream dengan batas**
+  (`request.body.getReader()`, berhenti dan `413` begitu melewati batas + 1 byte), jadi body chunked tanpa header tidak
+  pernah dibaca penuh. Batas = `MAX_BYTES` (256 KB, keputusan 156–157) untuk R1, R2, R5–R7, R9; **512 byte** untuk R13,
+  R14, R16–R18. Dipilih stream terbatas, **bukan** `411` (opsi lain security): HTTP/2 tidak mewajibkan
+  `Content-Length`, dan host 3.10 di browser tidak boleh tiba-tiba ditolak. Teks body diteruskan Worker ke DO (DO tidak
+  membaca stream publik lagi), sesuai I-CH8 langkah (1).
+- **`Cache-Control: no-store`** (security #7) di jawaban R1, R2, R9 (token, PIN), R13 (sesi), dan semua jawaban
+  ber-amplop (`GET` 200, 412, R10, R11, R15). CORS `*` tetap aman (tanpa cookie).
+- CORS: `Access-Control-Allow-Headers` + `If-Match`; `Allow-Methods` + `POST, DELETE`. `GET` **tanpa header apa pun**
+  (penonton, host, co-host) supaya tidak ada preflight tiap 10 detik; `since`/`m` lewat query.
+- Token undang: id 4 huruf pertama unik di antara entri yang ada (acak ulang kalau sama).
+- Perbandingan versi: `MAJOR.MINOR` = dua bagian pertama `appVersion` dipisah `.`; bentuk selain `\d+\.\d+\.\d+`
+  (≤ 20 karakter) → 400 (juga `app` di R13/R14).
+- **Tidak** ada pemeriksaan isi turnamen di relay selain R7 (versi + `tournament.id`): alasan di 22.10 S1.
+- Jawaban PIN salah hanya `{left}`; tidak ada data selain yang sudah terbaca lewat link penonton (19.13).
+- Uji: `relay/smoke.sh` diperluas dengan skenario 22.12 (relay tetap tanpa framework test, tanpa dependensi baru),
+  termasuk 6 R13 salah paralel → tepat 5 dihitung (I-CH7) dan R17 dua kali paralel → tepat satu 200 (I-CH6), plus
+  skenario keamanan 22.12 "SEC-n" (rute, atomik, body terbatas, R17 hash janggal, `no-store`, sesi 24 jam).
+
+### 22.4 Gerbang `_commit` di `TournamentController` (aturan `state =` tetap)
+
+- Semua mutator (`submitScore`, `markWalkover`, `clearScore`, `removeWalkover`, `generateNextRound`, `cancelLastRound`,
+  `swapPlayer`, `createBracket`, `addPlayer`, `withdrawPlayer`, `reinstatePlayer`, `addCourt`, `updateCourt`,
+  `removeCourt`, `resume`, `addRounds`, `setPlayoffFormat`, `setThirdPlace`, `finishNow`) menghitung `next` persis
+  seperti sekarang lalu memanggil `_commit(next, action)`; nilai baliknya `Future<CommitResult>`. Sejak keputusan 169
+  semuanya juga dipanggil dari HP co-host; tidak ada mutator khusus host. `startIfNeeded` tetap `state =` langsung
+  (turnamen baru selalu dibuat setelah serah atau setelah semua co-host dicabut). `close()` tetap `state = null`
+  langsung: tidak mengubah isi turnamen, jadi tidak ada tulisan relay; mode bersama berlanjut di slot terakhir (22.4a).
+- `_commit` mode sendiri: `state = next`, kembalikan `SynchronousFuture(CommitResult.saved)` — state berubah **sinkron**
+  seperti 3.10, jadi test lama yang membaca state langsung sesudah memanggil mutator tetap lolos (AC-CH1). Mutator yang
+  dulu `return false` → `CommitResult.invalid`; dulu `void` tanpa perubahan → `invalid` juga.
+- `_commit` mode bersama: `ref.read(sharedSyncProvider.notifier).commit(base: state, next: next, action: action)`;
+  `state = next` hanya kalau diterima (I-CH1). Auto-save (`listenSelf`) tetap satu-satunya penulis Hive → HP host
+  menyimpan setiap versi yang diterima/diadopsi (C8, AC-CH19). `LiveHostController` **tidak** mengirim di mode bersama
+  (payload sudah ada di relay).
+- `adoptRemote(ActiveTournament next)` (baru, hanya dipanggil `SharedSyncController`): `state = next` tanpa kirim.
+  Lewat `state =` biasa supaya `_configOwner` mencatat config hasil decode (jebakan 22.13 #4).
+- `adoptArchived(ActiveTournament next)` dan `release(String tournamentId)` (baru): 22.4a dan 22.8a.
+- `CommitAction` (dioper mutator, bukan layar): `score(matchId, openedAs)` untuk skor/WO/Kosongkan/Hapus WO,
+  `nextRound(n)` untuk Buat R(n), `other` untuk sisanya, termasuk Akhiri (keputusan 169: R6 biasa, tidak mencabut).
+  `openedAs` = `MatchGame` saat Input Skor/sheet WO dibuka; parameter opsional baru di empat mutator skor, diisi layar.
+- Cek sebelum kirim (mode bersama): `score` dan `matchUnchanged(openedAs, state.matchById(id))` false → langsung
+  `CommitResult.stale(MatchChanged)` **tanpa** mengirim. Alasan: pengambilan berkala bisa sudah mengadopsi skor HP
+  lain selama Input Skor terbuka; tanpa cek ini tulisan bersyarat lolos (rev-nya terbaru) dan menimpa 12–9 dengan 11–10
+  diam-diam — kebalikan dari 19B. Mode sendiri: cek yang sama selalu lolos.
+
+`CommitResult` (sealed, `lib/services/live/co_host.dart`): `saved` · `invalid` (mutator menolak / `canEncode` false) ·
+`busy` (I-CH2) · `stale(ConflictOutcome)` · `offline` · `tooLarge` · `revoked` · `dead` · `needPin` ·
+`versionMismatch` · `gone`.
+
+### 22.4a Turnamen di slot terakhir dalam mode bersama (19.4 n, U-CH20)
+
+- Selesai di Bagikan (`close()`, hanya host) tidak mencabut co-host. `tournamentProvider` jadi null, turnamen pindah ke
+  `lastFinishedProvider` + slot `lastFinished`, `LiveSession` tetap. `SharedSyncController` host tetap mengambil
+  selama `LiveSession.coHosts` tidak kosong, **di layar mana pun** (Beranda juga), dan sasaran adopsinya = slot yang
+  memegang `LiveSession.tournamentId`:
+  - slot aktif → `adoptRemote(next)`;
+  - slot terakhir → `adoptArchived(next)`: `lastFinishedProvider` + tulis slot `lastFinished`, slot aktif tidak
+    disentuh. Kalau `next.tournament.isFinished` berubah true → false (co-host Lanjutkan dari Jadwal) **dan**
+    `tournamentProvider` null → pindah ke aktif dengan efek yang sama dengan `resume(from:)` dari Beranda sekarang
+    (19.4 n: "turnamen kembali aktif"). Slot aktif terisi turnamen lain tidak mungkin di sini: Mulai turnamen baru
+    dengan co-host = serah atau cabut (22.8a).
+- Lanjutkan dari Beranda HP host (`resume(from: last)`) di mode bersama = `_commit` biasa dengan dasar `rev` turnamen
+  itu (19.4 a berlaku).
+- `LiveHostController` 3.10 hanya mengirim turnamen di slot aktif (`_isLive`). Karena itu takeover untuk turnamen di
+  slot terakhir dikirim eksplisit (`LiveSession.takeover`, 22.6, 22.8).
+
+### 22.5 `SharedSyncController` (`lib/features/live/shared_sync.dart`)
+
+Satu Notifier untuk dua peran: **host** (kredensial = `LiveSession.token`, hidup hanya di mode bersama) dan **co-host**
+(kredensial = `T.S`, 22.7a). Penonton tetap `LiveViewController` tanpa perubahan (AC-CH1). Peran bisa berganti
+co-host → host di tempat (`becomeHost`, 22.8a) tanpa membuang `rev`/`meta`.
+
+#### 22.5.1 Mengambil data (C7, 19.4 b)
+
+- Tiap 10 detik selama halaman/app terlihat (`AppLifecycleListener`, pola `LiveViewController`), langsung saat terlihat
+  lagi, dan sekali saat mulai. `GET ?since=rev&m=meta` (R4). Host mode sendiri **tidak** mengambil (3.10). Saat HP host
+  lama sedang "Menyerahkan…" interval jadi 3 detik (22.8a).
+- 200 → decode amplop (22.5.3) → adopsi kalau `rev` lebih baru (atau `rev` sama tapi `meta` beda: hanya daftar
+  co-host/serah yang berubah, turnamen tidak diadopsi ulang). 204 → hanya `lastOk`. Dua gagal berturut-turut → status
+  `offline` (tag "Offline · 20.09", jam = `lastOk`). Gagal **kirim** tidak menghitung (19.4 b menyebut "mengambil").
+- Tab mengikuti round baru: perilaku tab penonton (simpan `null` = ikuti round terakhir) dipakai juga di host & co-host.
+- Co-host: id publiknya tidak ada di `cohosts` → `revoked` (toast "Akses co-host dicabut", tetap mengambil sebagai
+  penonton); entrinya `dead` → `dead` (toast "PIN salah 5 kali · link mati", baca saja, 19.4 l); `404` → `gone`
+  ("Live tidak ditemukan", berhenti); `appVersion` HP ini beda MAJOR.MINOR dengan `hostApp` → `versionMismatch` (baca
+  saja, tag 24ai; kembali bisa mengubah begitu `hostApp` sama lagi); `handover.slot` = slot sendiri → klaim 22.8a
+  (sekali per nilai `meta`).
+- **`gen` dulu (I-CH9)**, sebelum semua cek lain di host dan co-host: amplop `gen` ≠ `gen` yang dikenal → perlakukan
+  seperti `404` (host: `_setSession(null)`, mode sendiri, turnamen lokal tidak disentuh; co-host: `gone`). `gen` yang
+  dikenal: host = `LiveSession.gen` (null untuk sesi lama → amplop pertama yang ber-`gen` diterima dan disimpan);
+  co-host = `gen` amplop pertama yang terbaca di tab itu (memori).
+- Host: `hostKey` ≠ 8 hex pertama SHA-256 token sendiri → **pelepasan** 22.8a (bukan adopsi). `cohosts` dari amplop
+  menggantikan `LiveSession.coHosts` (disimpan, termasuk `dead`). Kosong → mode sendiri. `404` → sesi live hilang
+  seperti 3.10 (`_setSession(null)`), mode sendiri.
+
+#### 22.5.2 Kirim (`commit`, C4–C5)
+
+1. `busy` kalau ada commit berjalan. `TournamentCodec.canEncode(next)` false → `invalid` tanpa kirim.
+2. `rev` belum diketahui (host baru membuka app, 19.4 i) → ambil dulu (dalam batas 10 detik yang sama), adopsi, lalu
+   `stale(outcome)` supaya pengguna mengulang dengan dasar yang benar.
+3. `PUT` + `If-Match: "rev"`, batas tunggu **10 detik** (U-CH13; bukan `_timeout` 15 detik klien).
+4. `200 {rev, at}` → `rev` baru, `adoptRemote(next)` (atau `adoptArchived`, 22.4a), `saved`.
+5. `412` amplop → decode + cek (22.5.3) → **kalau `payload` byte-sama dengan payload yang dikirim** (tulisan
+   sebelumnya ternyata sampai walau balasannya hilang) → adopsi, `saved`. Selain itu adopsi lalu
+   `stale(ConflictOutcome.after(action, latest))`.
+6. Co-host: `403 revoked` → `revoked`; `403 dead` → `dead`; `401 pin` (sesi tab terbuang, 22.2) → `needPin` (layar PIN
+   lagi, isian hilang). Host: `403` → satu `GET`; `hostKey` lain → pelepasan 22.8a; selain itu sesi live mati (pola
+   3.10) → mode sendiri. `404` → `gone`. `409 version` → `versionMismatch`. `409 tournament` → baca saja seperti
+   `revoked` (tidak terjadi kecuali bug). `413` → `tooLarge` (tanpa coba ulang, keputusan 156). Timeout/jaringan →
+   `offline`; **tidak** ada kirim ulang otomatis (C4).
+7. Hasil pengambilan berkala yang **dimulai** sebelum commit selesai dibuang (nomor urut permintaan), I-CH2.
+
+`ConflictOutcome.after(action, latest)` (murni, 19.4 a):
+
+| Aksi | Keadaan di `latest` | Hasil | Teks (frame) |
+|---|---|---|---|
+| `score(id, openedAs)` | match ada dan `matchUnchanged(openedAs, m)` | `keepOpen` — layar tetap terbuka dengan isian | "Data diperbarui · simpan lagi" (24y) |
+| `score(id, openedAs)` | match berubah atau hilang | `matchChanged(label)` — tutup ke Jadwal | "Court 2 sudah diubah di HP lain" / "SF1 …" (24x) |
+| `nextRound(n)` | `latest.roundCount >= n` | `roundExists(n)` — Jadwal pindah ke Rn | "R5 sudah dibuat di HP lain" (24z) |
+| `nextRound(n)` | round belum ada | `retry` | "Data diperbarui · ulangi" (24aa) |
+| `other` (termasuk Akhiri, Lanjutkan, Kelola pemain/court, Tambah jam, Tambah round, Format playoff) | – | `retry` — sheet/dialog tertutup | "Data diperbarui · ulangi" (24aa) |
+
+`matchUnchanged(a, b)` = status, skor per set, pihak kalah WO + alasan WO, dan id pemain kedua sisi sama (tukar pemain
+= berubah). `label` = nama court match di `latest` (atau `openedAs` kalau hilang); match gugur = kode UI babak
+(`KnockoutPhase`: "QF1", "SF1"; Final/Juara 3 = `tabLabel`) — pakai helper label yang sudah dipakai Input Skor/dialog
+GU11, jangan membuat yang kedua.
+
+#### 22.5.3 Decode ketat + cek sempit payload relay (C13, keputusan 169, 19.13, `docs/security.md`)
+
+Sampai 3.10 HP host tidak pernah membaca relay; sekarang ia menyimpan hasilnya ke Hive. Urutan, gagal di mana pun =
+**tidak diadopsi**:
+1. Amplop (`LiveRelay`): `rev` int ≥ 1, `meta` int ≥ 0, `gen` null atau 16 hex, `by` ∈ {0, 1, 2}, `at` int, `hostApp` string bentuk
+   `\d+\.\d+\.\d+` (≤ 20 karakter), `hostKey` 8 hex, `cohosts` list ≤ 2 (`slot` ∈ {1, 2} unik, `id` 4 huruf alfabet unik,
+   `dead`/`ready`/`active` bool, `app` null atau bentuk versi), `handover` null atau `{slot ∈ {1, 2}}`, `handed` null
+   atau slot, `declined` null atau `{slot, reason ∈ {active, invalid}}`, `payload` string. Gagal → `LiveRelayException(502)`
+   (dihitung gagal ambil, **bukan** data tidak sah: relay yang rusak, bukan tulisan co-host).
+2. `TournamentCodec.decode(payload)` non-null (aturan baca yang sama dengan simpanan, **termasuk batas ukuran 22.5.4**)
+   **dan** `canEncode(decoded)` (kalau tidak, `listenSelf` assert di debug dan store melewatinya diam-diam di rilis —
+   security #1 lama).
+3. `decoded.tournament.id == LiveSession.tournamentId`.
+4. `appVersion` payload `MAJOR.MINOR` = app ini (`TournamentCodec.appVersionOf(raw)`).
+5. `decoded.tournament.createdAt == current.tournament.createdAt` (`current` = versi sah terakhir di HP ini).
+
+Fungsi murni `RemoteCheck.verdict(current, payload, appVersion)` → `ok(decoded)` | `invalid(kind)` di
+`lib/services/live/co_host.dart` (langkah 2–5; langkah 1 di `LiveRelay`). Berlaku untuk **setiap** versi yang
+diadopsi HP host (200, 412), tanpa melihat `by`. **Tidak** ada pemeriksaan isi lain (keputusan 169): pemain, court,
+config, `isFinished`, `bye`, round boleh berubah. `HostOwnedGuard` dan `hostOwnedKey` dari spec awal **tidak dibuat**.
+
+Langkah 2–5 gagal di HP host = data tidak sah (19.4 k, 19N): tidak diadopsi, tidak disimpan, `state` tetap pada versi
+sah terakhir, `LiveSession.coHosts = []` (mode sendiri), toast **"Co-host dicabut · perubahan tidak sah"** (keputusan
+169; id frame menyusul), lalu salinan HP host menimpa relay dengan R5 (cabut semua + timpa, sama dengan jalur 19F;
+turnamen di slot terakhir lewat `LiveSession.takeover`, 22.4a). Co-host melihat "Akses co-host dicabut".
+
+Test properti wajib (`test/services/remote_check_property_test.dart`): untuk fixture Mixed, Mexicano, Fixed, Sparing
+Fixed/Mixed, dan Group - Playoff 2/3/4 grup, **setiap** mutator 22.4 (semua baris tabel 19.2 yang mengubah turnamen,
+termasuk `addPlayer`, `withdrawPlayer`, court ×3, `resume`, `addRounds`, `setPlayoffFormat`, `finishNow`) dan urutan
+acak 1–20 mutator (seed tetap) → `ok`; payload rusak / id lain / `MAJOR.MINOR` lain / `createdAt` lain → `invalid`
+dengan jenis yang benar; PATCH beda → `ok`.
+
+Co-host: gagal 1–2 → status `unreadable` ("Live tidak bisa dibuka", pola penonton); 3–5 tidak berlaku saat melihat
+(co-host tidak punya salinan sendiri; relay sudah menegakkan versi dan `tid`), tapi berlaku di klaim serah (22.8a
+langkah 2).
+
+#### 22.5.4 Batas ukuran turnamen = "rusak" (security #3, keputusan 169 tetap)
+
+Tulisan co-host sampai ±256 KB langsung ke Hive HP host; isi berjumlah raksasa (ribuan pemain, nama ratusan ribu
+karakter, ujung booking bertahun-tahun) bisa membuat HP host berat/beku di **setiap** boot. Batas berikut = bentuk yang
+tidak pernah ditulis penulis sah mana pun, jadi diperlakukan **rusak** (decode null), bukan cek isi: keputusan 169
+(co-host boleh semua aksi turnamen) tidak berubah. **Satu validator** `TournamentCodec._withinLimits(active)` dipakai
+`decode` **dan** `canEncode` (pola G6/W2: apa pun yang bisa ditulis app bisa dibacanya lagi), konstanta di
+`TournamentLimits` (`lib/services/storage/tournament_limits.dart`, baru, murni).
+
+| Dimensi | Batas rusak | Penulis sah sekarang | Penjaga penulis |
+|---|---|---|---|
+| Pemain aktif (`players` − `withdrawn`) | > 32 | Pemain, Kelola pemain, Kembalikan, Tambah round Fixed: ≤ `maxPlayers` 32 | sudah ada |
+| Pemain total (`config.players`, termasuk yang keluar) | > 64 | Mixed keluar + tambah berulang; tanpa batas sekarang | **baru**: `addPlayer`/Tambah round menolak di 64 total (asumsi A-7) |
+| Court (`config.courts`) | > 10 | Konfigurasi, Kelola court: ≤ `maxCourts` 10 | sudah ada |
+| Match per `roundNumber` | > 16 (`maxPlayers` ÷ 2) | generator mana pun: ≤ pemain aktif ÷ 2 | – |
+| Nama turnamen | > 40 karakter | formatter Konfigurasi 40 | sudah ada |
+| Nama pemain, court, klub | > 100 karakter | tempel daftar pemain dan Ubah pemain **tanpa** batas sekarang; klub ≤ 20 (`ClubRoster.maxNameLength`); court dicek dba | **baru**: parser + Kelola/Ubah pemain memotong ke 100 (`Player.maxNameLength`) |
+| `startMinute` + `bookingDurationMinutes` per court | > 525.600 (1 tahun) atau negatif | Lanjutkan/Tambah jam/Kelola court menambah dari jam berjalan | – (tidak tercapai) |
+| `roundNumber` | di luar 1..1000 | sudah (security #4 lama) | sudah ada |
+
+- dba memastikan di CH-0b bahwa **tidak ada** simpanan sah versi mana pun (≥ 2.0.0, `schemaVersion` 2) yang melewati
+  batas (riwayat batas pemain 20 → 30 → 32, nama turnamen, nama court); kalau ada yang mungkin, batasnya dinaikkan,
+  bukan simpanan sah ditolak. `schemaVersion` tetap 2 (bentuk tidak berubah). Kalau dba tidak bisa menjamin → berhenti,
+  kembali ke host.
+- Test: payload jahat S4 + tiap baris tabel tepat di batas (`ok`) dan batas + 1 (`null`) untuk `decode` dan
+  `canEncode`; fixture skema 2 lama tetap lolos; payload tepat di semua batas sekaligus → `decode` + provider Jadwal,
+  Klasemen, Estimasi di test selesai < 1 detik (bukti "tidak beku", security minta divalidasi).
+- Batas ini juga melindungi penonton dan simpanan lokal; relay tetap tidak memeriksa isi (S1).
+
+### 22.6 Data (dba: `docs/data.md` → Co-host; usulan (a)–(e) dba diterima tech-lead 2026-12-10)
+
+- **Simpanan turnamen tidak berubah bentuk**, payload live tidak berubah bentuk → `schemaVersion` tetap **2**, MINOR
+  3.11.0. Satu-satunya perubahan aturan baca turnamen = batas ukuran 22.5.4 (hanya menolak bentuk yang tidak pernah
+  ditulis; dba memastikan, CH-0b).
+  Penonton 3.10 (cache PWA) tetap membaca (R3 tidak berubah, amplop hanya bertambah kunci).
+- `LiveSession` (kunci Hive `live`, `live_relay.dart`) + kunci opsional, tanpa kunci = nilai bawaan:
+  `coHosts: [{"slot": 1, "id": "4HTW", "dead": false}]` (`[]`); `takeover: true` (false) = salinan host di slot terakhir
+  belum menimpa relay setelah cabut semua tanpa internet / data tidak sah (22.4a, 22.8); `claim: true` (false) = sesi
+  host baru hasil serah yang belum dikonfirmasi relay (22.8a); **`gen: "<16 hex>"`** (null) = generasi DO live itu
+  (I-CH9, dari jawaban R1/R2/R9 atau amplop pertama). Token co-host dan PIN **tidak** disimpan di HP host.
+- **`LiveSession.fromJson` dibaca per kunci (dba (e))**: tiga kunci lama (`tournamentId`, `code`, `token`) wajib, rusak
+  = `null` seperti 3.10; kunci baru yang rusak (`coHosts` bukan list, `takeover`/`claim` bukan bool, `gen` bukan
+  16 hex) → **kunci itu** bernilai bawaan, sesi tidak dibuang. Entri `coHosts` bukan `{slot 1..2, id 4 huruf alfabet
+  kode, dead bool}` dibuang satu per satu; slot kembar → yang pertama; > 2 → 2 pertama. `claim: true` hanya berlaku
+  dengan token 64 hex. `toJson` menulis kunci opsional hanya kalau bukan bawaan → sesi mode sendiri byte-sama 3.10.
+  `rev`/`meta` **tidak** disimpan: setelah app dibuka, `rev` = tidak diketahui sampai pengambilan pertama (22.5.2
+  langkah 2); menyimpan `rev` terpisah dari `active` membuka urutan tulis Hive yang bisa membuat `rev` lebih baru dari
+  turnamennya (tulisan bersyarat lalu menimpa data co-host dengan salinan lama). `sentAt` tetap "Terkirim" (di mode
+  bersama = `at` amplop, 19.5).
+- Kunci Hive baru **`liveTrash`**: list JSON ≤ 4 `{code, token}` live yang harus dihapus saat online (turnamen dibuang
+  tanpa internet, 19.4 e). `LiveHostController` mencoba `DELETE` tiap app mulai dan tiap kirim berhasil; 204/403/404 →
+  entri dibuang; entri ke-5 membuang yang tertua (relay menghapus sendiri setelah 3 hari). Tak terbaca = `[]`; entri
+  dengan `code` bukan 6 huruf alfabet kode atau `token` bukan 64 hex dibuang (dba (e)); gagal tulis ditelan (tidak
+  menggagalkan Hapus & mulai baru). Live yang diserahkan **tidak pernah** masuk `liveTrash` (22.8a).
+- Kunci Hive baru **`claimUndo`** (dba (a)): `{"active"?: raw, "lastFinished"?: raw, "live"?: raw}` = salinan mentah
+  ketiga kunci sebelum klaim serah, satu `put`; hanya ada selama klaim berjalan (22.8a langkah 4–6). Tidak dibaca app
+  lama.
+- **`LiveHostController` tidak memuat `live` dengan `claim: true`** (dba (e)): token `H` belum tentu berlaku, dan
+  `_onTournament` 3.10 memanggil `DELETE` dengan token sesi kalau `tournamentId` ≠ turnamen aktif → setelah R17 `200`
+  itu mematikan live milik host baru. Sesi `claim` hanya diselesaikan boot (22.8a langkah 6).
+- App 3.10 membaca `live` 3.11: `coHosts`, `takeover`, `claim` diabaikan; kirimannya tanpa syarat = takeover (R5) →
+  co-host dicabut, host menang; sesi `claim` yang ternyata tidak berlaku → 403 → sesi mati seperti 3.10. Aman untuk
+  turun versi.
+- **HP co-host** (keputusan 175: "pertama kali HP co-host memakai simpanan"): box Hive `tournament` dibuka **baca saja**
+  lewat `CoHostStore` (22.7). Controller melihat store memori (`loadActive()` = null, tulisan dibuang); Hive hanya dibaca
+  untuk bendera "punya turnamen berjalan" dan U-CH25; tulisan ke Hive hanya di klaim serah (22.8a), setelah itu
+  `CoHostStore.promote()` mengarahkan semua tulisan ke Hive. Browser yang belum pernah membuka app mendapat IndexedDB
+  kosong; tidak ada kunci yang ditulis sebelum klaim (AC-CH3). Hive 2.2.3 web tidak punya mode baca saja: "baca saja" =
+  `CoHostStore` tidak pernah memanggil `put`/`delete` sebelum `promote()` (test dengan `Box` pencatat).
+- **Box dibuka ulang sebelum klaim (dba (c))**: Hive web memuat box utuh saat dibuka dan tidak melihat tulisan tab lain.
+  `CoHostStore.reopen()` (`close()` + `openBox`) tepat sebelum langkah 1 klaim dan lagi sebelum langkah 4, supaya
+  turnamen yang dimulai tab app biasa lain sesudah tab co-host dibuka terdeteksi (R18 `active`, bukan ditimpa).
+- **`CoHostStore.canPromote` (dba (d))** = box Hive benar terbuka (bukan fallback `TournamentStore.memory()` karena mode
+  privat/kuota). False → klaim langsung R18 `invalid` tanpa tulisan (memori tidak pernah gagal menulis, jadi "tulisan
+  gagal → pulihkan" tidak akan menyala; tanpa cek ini host baru kehilangan turnamen saat tab ditutup). Baris dialog
+  serah tetap bisa dipilih (protokol tidak berubah); hasilnya "tidak terhubung · belum diserahkan", turnamen tetap di
+  host lama.
+- `sessionStorage` (bukan Hive, bukan simpanan turnamen; web saja): `mabar.cohost.<KODE>` = `{"t": T, "s": S}`
+  (22.7a). Hilang saat tab ditutup.
+- **Host baru setelah serah** menulis `active` (+ `lastFinished` kalau turnamen diakhiri miliknya pindah, U-CH23) +
+  `live` di Hive browser itu, bentuk sama persis dengan HP host biasa (urutan tulis 22.8a langkah 4);
+  `navigator.storage.persist()` dipanggil sekali setelah klaim berhasil (hasil diabaikan). Batas Safari (simpanan Layar
+  Utama terpisah, penghapusan setelah beberapa hari tanpa dibuka, mode privat) dan WebView dalam-app (wadah sendiri)
+  dicatat dba di `docs/data.md`; **belum diverifikasi di perangkat** → CH-17 (tech-infra + qa) sebelum rilis. Memanggil
+  `persist()` juga saat host biasa memulai turnamen/live (usulan dba) **tidak** masuk 3.11.0: mengubah mode sendiri
+  (Firefox bisa menampilkan izin), dibuka lagi kalau CH-17 menunjukkan penghapusan nyata.
+
+### 22.7 Mode co-host di web
+
+- `main()`: `LiveRelay.hostIn(Uri.base)` (`#/host/KODE-H`, 22.8b) lalu `LiveRelay.coHostIn(Uri.base)` membaca `#/co/KODE-T`
+  (sebelum `codeIn`). Ada → buka Hive seperti biasa
+  lalu baca `live`:
+  - `live.code == KODE`, `claim` bukan true, dan turnamen `live.tournamentId` ada di `active`/`lastFinished` → HP ini
+    **host** turnamen itu (U-CH25, host baru setelah serah): boot normal tanpa mode co-host, rute awal Jadwal (aktif)
+    atau Beranda (slot terakhir), tanpa layar PIN.
+  - `claimUndo` ada (klaim terputus) → selesaikan dulu 22.8a langkah 6, lalu ulangi pemeriksaan ini. Boot alamat biasa
+    dan `#/host/…` (22.8b) menjalankan langkah 6 yang sama sebelum layar pertama.
+  - Selain itu **mode co-host**: override `coHostLinkProvider` (kode + T) dan `tournamentStoreProvider` =
+    `CoHostStore(hive)` (22.6); `tournamentProvider` = **`TournamentController` biasa** (bukan
+    `LiveTournamentController`: co-host memang memutasi), kosong sampai diisi `SharedSyncController` lewat
+    `adoptRemote`. `liveCodeProvider` **tidak** di-override: `LiveViewController` akan ikut mengambil tiap 10 detik
+    (permintaan ganda). Co-host yang dicabut tetap diambil `SharedSyncController` sebagai penonton.
+- Rute `/co/:code` (kode dibaca `main()`, bukan dari parameter) → `CoHostScreen` = `LiveScreen` + status co-host
+  (memuat 12o, tidak ditemukan 12n, tidak bisa dibuka, tanpa internet 12p, layar PIN 22.7a) lalu Jadwal Fixed/Mixed
+  yang sama.
+- Wewenang per tombol dari satu tabel murni `CoHostRules.allows(role, CoHostAction)` (`co_host.dart`, test = tabel 19.2
+  baris demi baris, keputusan 169): co-host = semua aksi turnamen; **tidak**: Undang/Cabut (item Co-host), Hentikan live,
+  Selesai di Bagikan, serah; **hanya co-host**: Keluar & mulai baru. Dibaca layar lewat `capabilitiesProvider` (role
+  host / co-host / penonton; status `revoked`/`dead`/`versionMismatch` → penonton). Layar berhenti memakai
+  `liveCodeProvider != null` sebagai tanda baca saja (5 tempat: `schedule_fixed_screen.dart`, `schedule_mixed_screen.dart`
+  ×2, `leaderboard_screen.dart`, `app_router.dart`). Aksi di luar wewenang **tidak tampil** (C10).
+- `liveHostProvider` di HP co-host: `loadLive()` dari store memori = null → diam (tidak mengirim apa pun) sampai serah.
+- **Keluar & mulai baru** (19.3 langkah 13, keputusan 170 + 174, AC-CH22): dialog → R15 → `200` atau `403` (sudah
+  tidak aktif) → hapus entri `sessionStorage` → `openHome()` (`location.replace` ke alamat biasa; boot normal dengan
+  simpanan HP itu yang tidak pernah disentuh). Jaringan/timeout 10 detik → toast "Tidak ada internet · belum keluar",
+  tetap co-host. Tidak ada tulisan turnamen; data relay tetap pada versinya (AC-CH22 "versi tetap").
+- **Pelapor bendera di app biasa** (19P: co-host yang membuat turnamen lewat "Buka Match Addict" di tab yang sama,
+  tanpa melepas slot): app biasa yang menemukan entri `mabar.cohost.*` di `sessionStorage` tab itu mengirim R14
+  `{app, active}` saat mulai dan tiap kali "punya turnamen berjalan" berubah; 401/403/404 → entri dihapus. Tanpa entri =
+  tidak ada permintaan (AC-CH1). Turnamen yang dibuat di tab lain, ikon Layar Utama, atau app terpasang tidak
+  terlaporkan; bendera basi itu tertangkap di klaim (22.8a langkah 1 → R18 `active`) kalau tab co-host terbuka, atau
+  jadi "tidak terhubung" kalau tidak (19.13 "bendera bisa basi").
+
+### 22.7a PIN & sesi tab (keputusan 171, 174; 19.3 langkah 6–7, 19.4 l)
+
+- **Masuk dengan sesi** (`sessionStorage['mabar.cohost.<KODE>'].t == T`): R14 `{app, active}`. `204` → co-host;
+  `401` → hapus entri, layar PIN; `403 revoked` → penonton + "Akses co-host dicabut"; `403 dead` → penonton + "PIN salah
+  5 kali · link mati"; `404` → "Live tidak ditemukan"; jaringan → status tanpa internet seperti `LiveScreen` (12p),
+  dicoba lagi pada siklus ambil berikutnya.
+- **Masuk tanpa sesi**: satu `GET` (nama turnamen untuk layar PIN). Id dari T tidak ada di `cohosts` → penonton +
+  "Akses co-host dicabut" tanpa layar PIN; entri `dead` → penonton + "PIN salah 5 kali · link mati"; selain itu layar
+  PIN (id frame menyusul). Tidak ada jalan yang menampilkan layar PIN untuk link yang dicabut/dilepas/mati (AC-CH21).
+- **Layar PIN**: angka ke-4 → R13 `{pin, app, active}`, keypad terkunci selama menunggu, batas 10 detik. `200` →
+  simpan `{t, s}` di `sessionStorage` → co-host. `401 {left}` → kotak kosong + "PIN salah · sisa n kali" dengan n =
+  `left` dari relay (app tidak menghitung sendiri). `410 dead` → penonton + toast "PIN salah 5 kali · link mati".
+  `403` → penonton + "Akses co-host dicabut". Jaringan/timeout → toast "Tidak ada internet", isian tetap; ketuk angka
+  terakhir lagi untuk memeriksa. App tidak mengirim PIN `^\d{4}$` yang tidak lengkap (400 tidak dihitung relay).
+- **Sesi kedaluwarsa (24 jam, keputusan 178 (1))**: relay yang menjawab `401 {reason: "pin"}` pada R7/R14/R15/R17/R18
+  = sesi tidak berlaku lagi (terbuang oleh sesi ke-5 **atau** lewat 24 jam); app tidak membedakan keduanya dan tidak
+  menghitung umur sendiri: hapus entri `sessionStorage`, layar PIN (`needPin`, isian Input Skor hilang seperti 22.5.2
+  langkah 6). PIN benar lagi membuat sesi baru; `fails` tidak berubah. Pengambilan berkala (`GET` tanpa header) tidak
+  tahu umur sesi, jadi layar PIN muncul pada aksi atau R14 berikutnya, bukan tepat di jam ke-24 (diterima).
+- `sessionStorage` bertahan saat tab dimuat ulang dan HP dikunci, hilang saat tab ditutup (keputusan 171). Browser
+  yang memulihkan tab tertutup bisa ikut memulihkan `sessionStorage`-nya: diterima (tab yang sama) dan dibatasi umur
+  sesi 24 jam di relay (S8, security #8).
+  **Bukan** `localStorage` dan bukan Hive (I-CH4).
+- Kode: antarmuka `TabSession` (`lib/services/live/tab_session.dart`) + implementasi web (`dart:js_interop` ke
+  `window.sessionStorage`, impor bersyarat pola `open_home_{web,stub}.dart`, tanpa dependensi baru) + memori untuk test
+  dan app native.
+  Kredensial di memori `CoHostCredential(code, t, s)` dipakai R7, R14, R15, R17, R18. Alur masuk, PIN, hello, dan
+  Keluar ada di satu controller `CoHostSession` (`lib/features/live/co_host_session.dart`); layar PIN hanya
+  memanggilnya.
+
+### 22.8 Alur host (urutan permintaan)
+
+| Aksi | Permintaan | Sesudah berhasil | Gagal |
+|---|---|---|---|
+| Undang, live mati (24b) | R2 dengan payload | sesi live baru + `coHosts [{1, id}]`, `rev`/`meta` dari jawaban, sheet 24f dengan QR + **PIN dari jawaban** (hanya di memori sheet) | jaringan → 24d; 413 → 24e; tidak ada yang berubah |
+| Undang, live menyala, 0 co-host (24c) | R9 + payload | mode bersama mulai (19.3 langkah 5) | sama |
+| Undang, 1 co-host | R9 tanpa body | slot berikutnya | sama; `409 full` tidak mungkin dari UI (tombol mati 24j) |
+| Cabut satu (24k), termasuk baris "Link mati" | R10 | adopsi amplop (data terbaru dulu, supaya tulisan co-host terakhir tidak hilang), `coHosts` dari amplop; 0 → mode sendiri | jaringan → 24m, tidak berubah |
+| Cabut semua online (24l) | R11 | sama dengan R10 | jaringan → toast 24m, tidak berubah (asumsi A-2) |
+| Cabut semua tanpa internet (24ae) | – | `coHosts = []` seketika, mode sendiri; turnamen aktif: `LiveHostController` menandai kirim → coba tiap 30 detik / tiap perubahan → R5 saat online; turnamen di slot terakhir: `LiveSession.takeover = true` → R5 dengan salinan slot terakhir saat online, lalu kunci dihapus (19F, AC-CH9) | – |
+| Akhiri / Lanjutkan (19.4 d, keputusan 169) | R6 lewat `_commit` (`CommitAction.other`) | co-host **tetap**; item Co-host + tag tetap, Undang tidak tampil setelah diakhiri (U-CH17) | aturan 19.4 a/b |
+| Selesai di Bagikan (19.4 n) | – | `close()` lokal, mode bersama tetap di slot terakhir (22.4a) | – |
+| Hentikan live (24n) | R12 | sesi live null (3.10) | 3.10 |
+| Buang turnamen / Mulai turnamen tanpa serah (24o, 19.4 e) | R12 (turnamen berjalan) atau R11 (turnamen di slot terakhir, live tetap) | 3.10 | R12 jaringan → `liveTrash` (22.6); R11 jaringan → jalur Cabut semua tanpa internet |
+| Mulai turnamen dengan co-host yang bisa ditunjuk | 22.8a | 22.8a | 22.8a |
+| Data tidak sah (22.5.3) | R5 (atau `takeover` slot terakhir) | mode sendiri + toast | seperti Cabut semua tanpa internet |
+| Mutasi apa pun | R6 lewat `_commit` | 22.5.2 | 22.5.2 |
+
+Mode bersama → mode sendiri **selalu** lewat salah satu baris di atas, slot terakhir co-host dilepas (R15, terlihat di
+amplop), link mati lalu dicabut, 22.5.3, atau serah (HP host lama lepas sepenuhnya); tidak ada jalan lain.
+
+### 22.8a Serah host (keputusan 175–176; PRD C14, 19.3a, 19.4 o, 19.13)
+
+**Dialog (HP host lama).** Mulai turnamen di Beranda (`_start`, juga dari slot terakhir) dengan `LiveSession.coHosts`
+tidak kosong untuk turnamen di slot aktif atau terakhir → baris dari amplop terakhir `SharedSyncController` (≤ 10
+detik, tanpa permintaan tambahan) lewat fungsi murni `HandoverRules.rows(cohosts, appVersion)` di `co_host.dart`:
+entri `dead` atau `!ready` → tidak tampil; `active` → mati "Ada turnamen aktif"; `app` MAJOR.MINOR ≠ app ini → mati
+"Versi app beda"; sisanya bisa dipilih. Status sync `offline` atau belum pernah berhasil mengambil sejak app dibuka
+("relay tidak terjangkau saat dialog dibuka"), atau nol baris bisa dipilih → dialog lama + "Co-host ikut dicabut." (19Q,
+AC-CH29). Hasil dialog = `slot` atau `null`; `null` = perilaku lama (keputusan 176; bentuk pilihan di hi-fi, id frame
+menyusul) → baris "Buang turnamen / Mulai turnamen tanpa serah" 22.8.
+
+**HP host lama** (`HandoverController.handOver(slot)`, `lib/features/live/handover.dart`):
+1. R16. `409 active` → toast "Co-host n punya turnamen aktif · belum diserahkan"; `409` lain (amplop dialog basi) →
+   ambil amplop, baris dialog diperbarui, toast "Data diperbarui · ulangi" (A-5); jaringan → "Tidak ada internet · belum
+   diserahkan"; `403` → cek pelepasan (di bawah). Semua gagal: tidak ada yang berubah, dialog tetap terbuka.
+2. `202` → tombol "Menyerahkan…" tanpa Batal (keputusan 172 pola), `t0` = jam lokal saat 202 diterima. `GET ?since&m`
+   tiap **3 detik** sampai salah satu:
+   - `hostKey` ≠ kunci sendiri → **berhasil**;
+   - `declined.slot == slot` → gagal: `active` → "Co-host n punya turnamen aktif · belum diserahkan"; `invalid` → "Co-host n
+     tidak bisa menerima · belum diserahkan" (keputusan 177);
+   - `t0 + 20 detik` lewat → **satu GET terakhir** (batas 5 detik): `hostKey` berubah → berhasil; tidak → "Co-host n
+     tidak terhubung · belum diserahkan"; GET gagal → "Tidak ada internet · belum diserahkan".
+   Kenapa ini final: relay menolak klaim setelah `until` (jam relay, ≤ `t0` + 20 detik) dan klaim atomik, jadi GET
+   sesudah `t0` + 20 detik melihat hasil akhir. Tidak ada perbandingan jam antar-HP.
+3. Berhasil → **pelepasan** dengan toast "Diserahkan ke Co-host n", lalu `_start` lanjut ke layar Pemain turnamen
+   baru (tanpa `close()`, tanpa buang, tanpa R12).
+4. Gagal → dialog tetap terbuka dengan pilihan yang sama; host lama tetap host (AC-CH28).
+
+**Pelepasan** (`releaseHandedOver(handedSlot)`): urutan wajib (1) `LiveHostController` sesi = null **tanpa** R12 dan
+**tanpa** `liveTrash` (live itu milik host baru); (2) `TournamentController.release(tournamentId)`: turnamen dengan id
+itu dihapus dari slot aktif (`state = null` tanpa arsip) atau slot terakhir (`lastFinishedProvider` + simpanan);
+(3) toast "Diserahkan ke Co-host n" (`n` = `handed` amplop). Urutan (1) sebelum (2) supaya `_onTournament` tidak
+menganggapnya "turnamen dibuang" dan menghapus live. Pemicu: langkah 3; amplop dengan `hostKey` lain saat sync host
+mengambil; `403` pada permintaan bertoken host yang diikuti GET dengan `hostKey` lain (19.4 o "internet putus": HP host
+lama mengetahuinya saat online lagi, termasuk saat ia sudah memulai turnamen baru tanpa menunjuk dan turnamen lama ada
+di slot terakhir).
+
+**HP co-host yang ditunjuk** (`HandoverController.claim()`, dipicu sync co-host, 22.5.1):
+0. `CoHostStore.canPromote` false (fallback memori) → R18 `invalid`, selesai, tanpa tulisan (22.6, dba (d)).
+1. `CoHostStore.reopen()` (22.6, dba (c)), lalu baca Hive HP ini: slot aktif berisi turnamen **berjalan**
+   (`!isFinished`) → R18 `active`, selesai (turnamen HP itu tidak tersentuh).
+2. Payload amplop: 22.5.3 langkah 1–4 (termasuk batas 22.5.4) terhadap app ini + `tournament.id` = turnamen yang sedang
+   dilihat tab ini + `gen` amplop = `gen` yang dikenal tab ini → gagal → R18 `invalid`, selesai.
+3. Token host baru `H` = 32 byte `Random.secure()` → 64 hex (bentuk sama dengan token relay R1).
+4. **Simpan dulu** (I-CH6), urutan tulis tetap (dba (b); Hive web tidak atomik antar kunci, tiap titik putus harus bisa
+   diselesaikan boot): `CoHostStore.reopen()` lagi, cek langkah 1 diulang, lalu `await` berurutan:
+   1. `claimUndo` ← salinan mentah `active`, `lastFinished`, `live` saat ini (kunci yang tidak ada = tidak ditulis),
+      satu `put`;
+   2. `lastFinished` ← turnamen **diakhiri** HP ini di slot aktif (kalau ada; menggantikan turnamen terakhirnya,
+      U-CH23/keputusan 176);
+   3. `live` ← `LiveSession{tournamentId, code, token: H, gen, coHosts: entri amplop selain slot sendiri, sentAt: at,
+      claim: true}`;
+   4. `active` ← turnamen dari amplop.
+   Tulisan gagal di mana pun (kuota, mode privat) → **pulihkan** dari `claimUndo` (tulis ulang `active`, `lastFinished`,
+   `live` mentah; hapus kunci yang tadinya tidak ada; hapus `claimUndo`), R18 `invalid`. Sesi live lama HP ini (live
+   turnamennya sendiri, kalau ada) ditimpa tanpa dihapus di relay: berhenti diperbarui dan terhapus sendiri 3 hari
+   kemudian (risiko kecil, `docs/data.md`).
+5. R17 `If-Match: rev` + `{tokenHash: SHA-256(H)}`:
+   - `200` → tulis `live` tanpa `claim` → hapus `claimUndo` → `CoHostStore.promote()` (tulisan berikutnya ke Hive);
+     `lastFinishedProvider` dimuat dari Hive; `sharedSync.becomeHost(session)` (`rev`/`meta` dipertahankan);
+     `coHostLinkProvider` = null; `liveHostProvider` di-invalidate (memuat sesi dari Hive, sekarang tanpa `claim`);
+     entri `sessionStorage` dihapus; `navigator.storage.persist()`; toast "Sekarang host turnamen ini" (+ "Buka di
+     browser" di browser dalam-app, 22.8b). `tournamentProvider` **tidak** di-invalidate: Input Skor/sheet yang terbuka
+     tetap terbuka dan menyimpan sebagai host (19.3a langkah 20).
+   - `412` amplop → pulihkan dari `claimUndo`, lalu ulangi langkah 1–4 dengan payload terbaru dan klaim lagi selama
+     amplop masih menunjuk slot ini (19.4 o: host baru menyimpan versi terbaru).
+   - `400`/`410`/`403`/`401` → pulihkan dari `claimUndo`; tetap co-host (atau `revoked`/`dead`/`needPin` sesuai
+     jawaban).
+   - Jaringan/timeout (hasil tidak diketahui) → Hive dibiarkan (`claim: true` + `claimUndo`); GET berikutnya memutuskan:
+     `gen` sama dan `hostKey` = 8 hex pertama `SHA-256(H)` → lanjut seperti `200`; selain itu pulihkan.
+6. **Boot** (sebelum layar pertama dan sebelum `LiveHostController` memuat `live`; `LiveHostController` sendiri tidak
+   pernah memuat sesi `claim: true`, 22.6) dengan `claimUndo` ada:
+
+   | Putus setelah | Keadaan Hive | Boot |
+   |---|---|---|
+   | 4.1 | `claimUndo`; sisanya utuh | `live.claim` bukan true → R17 tidak mungkin terkirim → pulihkan |
+   | 4.2 | + `lastFinished` baru (id kembar dengan `active` lama) | sama → pulihkan |
+   | 4.3 | + `live.claim`, `token: H`; `active` lama | satu GET: `gen` sama dan `hostKey` = kunci `H` → selesaikan (`active` dari amplop, lalu seperti `200`); selain itu → pulihkan |
+   | 4.4 / R17 terkirim | semua tertulis | GET: cocok → hapus `claim`, hapus `claimUndo`, HP ini host; tidak cocok / 404 → pulihkan |
+   | R17 `200`, sebelum `claimUndo` dihapus | `live` tanpa `claim` | hapus `claimUndo` (klaim sudah sah) |
+
+   Tanpa internet saat GET diperlukan → keadaan dibiarkan, turnamen hasil klaim tidak ditampilkan dan tidak dipakai
+   sampai GET berhasil (A-4). Pemulihan **selalu** lewat `claimUndo`, tidak pernah dengan menghapus `active` berdasarkan
+   id: turnamen terakhir lama yang tergantikan di 4.2 kembali utuh pada klaim gagal/terputus dan baru benar-benar
+   tergantikan setelah `claimUndo` dihapus pada klaim sukses (dba (b)). Boot dengan `live.claim == true` **tanpa**
+   `claimUndo` (tidak bisa terjadi lewat urutan ini; hanya simpanan rusak) → `claim` dibuang, sesi `live` dibuang,
+   turnamen lain tidak disentuh.
+
+**Cek `gen` sebelum pelepasan (I-CH9)**: pelepasan hanya kalau amplop `gen` = `LiveSession.gen` (atau `gen` sesi null)
+**dan** `hostKey` ≠ kunci sendiri. `gen` beda = live hilang (seperti 404), turnamen tetap di HP ini.
+
+**Co-host lain dan penonton**: tidak ada perubahan selain `meta` naik dan satu entri hilang dari `cohosts`; tidak ada
+toast; `T`, PIN, sesi tab tetap (19.3a langkah 23). Penonton (R3, `since` = `rev`) tidak melihat apa pun.
+
+**Host baru** = HP host biasa sejak langkah 5: Undang (mengisi slot terkecil yang kosong, U-CH22), Cabut, Hentikan,
+Selesai, Hapus & mulai baru, dan serah berikutnya (AC-CH26). `hostApp` baru diperbarui saat host baru menulis; sama
+`MAJOR.MINOR` karena syarat R16.
+
+### 22.8b Host baru di browser dalam-app → "Buka di browser" (keputusan 178 (3), frame menyusul)
+
+Masalahnya data, bukan tampilan: WebView dalam-app (WhatsApp, Instagram, Facebook, LINE) punya wadah simpanan sendiri,
+bisa sementara, dan **tidak** berbagi IndexedDB dengan browser HP. Host baru yang mengklaim di sana menyimpan turnamen
+di wadah yang tidak akan dibukanya lagi. Membuka alamat app biasa di browser tidak membawa turnamen; link co-host lama
+sudah tidak berlaku (slotnya dihapus R17). Jadi tombol harus memindahkan **sesi host**.
+
+- **Deteksi** = fungsi murni `InAppBrowser.of(userAgent)` (`lib/services/live/in_app_browser.dart`, baru) → `android`
+  (UA memuat `; wv)`, atau penanda app `FBAN`/`FBAV`/`Instagram`/`Line/`/`WhatsApp`), `ios` (iPhone/iPad tanpa
+  `Safari/` di UA, atau penanda app yang sama), `none`. Tabel UA nyata dari CH-17 jadi data test. Chrome Custom Tabs
+  (Android) dan `SFSafariViewController` (iOS) ber-UA sama dengan browser biasa → `none`: Custom Tabs berbagi simpanan
+  Chrome (aman); `SFSafariViewController` tidak, tapi tidak terdeteksi (risiko diterima, `docs/security.md`).
+- **Tombol** hanya tampil kalau `of(ua) != none` **dan** CH-17 membuktikan browser luar bisa dibuka dari app itu;
+  kalau tidak bisa dibuka (mis. iOS lama), tombol tidak tampil (tanpa teks pengganti; asumsi A-8).
+- **Pindah sesi host** = link `#/host/KODE-<H>` (fragment; `H` = token host 64 hex) dibuka di browser luar: Android
+  `intent://<alamat>#Intent;scheme=https;end`, iOS `x-safari-https://<alamat>` (iOS 17+). Boot browser luar
+  (`LiveRelay.hostIn(Uri.base)`, sebelum `coHostIn`): satu `GET` → `hostKey` = 8 hex `SHA-256(H)` (dan `gen` dicatat)
+  → urutan tulis 22.8a langkah 4 (dengan `claimUndo`, tanpa R17: kepemilikan sudah terbukti `hostKey`) → `live` tanpa
+  `claim` → `navigator.storage.persist()` → `location.replace` ke alamat tanpa fragment. `hostKey` beda / 404 / `gen`
+  beda → alamat biasa tanpa menulis apa pun. Slot aktif browser luar berisi turnamen **berjalan** → tidak menulis,
+  alamat biasa (pola R18 `active`; teks: frame menyusul). Tanpa internet → status "Tidak ada internet" layar live,
+  dicoba ulang (link tetap di address bar sampai berhasil).
+- WebView asal **tidak** melepas apa pun (kalau browser luar gagal terbuka, turnamen tidak hilang); kedua wadah
+  memegang token yang sama dan sama-sama host. Aman untuk data: setiap tulisan bersyarat `If-Match` (412 → adopsi),
+  jadi tidak ada yang tertimpa diam-diam; WebView biasanya ditutup.
+- **Keamanan (butuh review security sebelum CH-16 dimerge)**: token host ada di URL yang diserahkan ke OS dan tersimpan
+  di riwayat browser luar (sama dengan link co-host, tetapi **tanpa** PIN). Mitigasi: `location.replace` segera, link
+  tidak pernah ditampilkan/dibagikan/di-QR, hanya dibuat saat tombol diketuk. Alternatif tanpa token di URL (klaim
+  ulang lewat undangan baru) butuh alur host baru: tidak dipilih.
+
+### 22.9 Hitungan permintaan paket gratis Cloudflare (keputusan 173, 19.13)
+
+Batas Workers Free (harian, reset 00.00 UTC = 07.00 WIB; dicek 2026-12-10 di halaman pricing Durable Objects):
+Workers 100.000 permintaan, DO 100.000 permintaan, durasi DO 13.000 GB-s, baris SQLite ditulis 100.000 / dibaca 5 juta.
+Satu relay melayani **semua** pengguna app (akun Cloudflare host), jadi batas ini bersama.
+
+Satu turnamen 19.0 (3 jam, host + 2 co-host, 10 penonton masing-masing ±30 menit terlihat, ±100 tulisan termasuk
+bentrok, satu serah):
+
+| Sumber | Hitung | Permintaan |
+|---|---|---|
+| Ambil host + 2 co-host (terburuk: ketiganya terlihat terus) | 3 × 6/menit × 180 | 3.240 |
+| Ambil penonton | 10 × 6/menit × 30 | 1.800 |
+| Tulis (PUT) | ±100 | 100 |
+| Preflight PUT/POST (hanya Worker; dicache browser 10 menit–2 jam) | ≤ 130 | ≤ 130 |
+| Undang/cabut/alarm | ±10 | 10 |
+| PIN (R13) + laporan bendera (R14) | ≤ 6 + ±5 per co-host | ±22 |
+| Serah (R16 + ≤ 9 GET 3 detik + R17/R18 + retry 412) | ±13 per serah | ±13 |
+| Lepas (R15) | ≤ 2 | 2 |
+| **Total** | | **±5.190 DO, ±5.320 Worker** |
+
+- Permintaan: ±19 turnamen seperti ini per hari (3.10: ±2.000 per turnamen → ±50). PIN, bendera, lepas, dan serah
+  menambah < 1%.
+- Durasi: DO yang diambil tiap ≤ 10 detik kemungkinan tidak pernah hibernasi, jadi batas atas = 3 jam × 3.600 ×
+  0,128 GB = **1.382 GB-s per turnamen → ±9 turnamen bersamaan per hari**; ini batas yang mengikat. Sudah berlaku sejak
+  3.10 untuk turnamen yang ditonton (penonton juga 10 detik); co-host hanya memastikan DO aktif sepanjang malam. Link
+  co-host yang hidup setelah diakhiri (keputusan 169) tidak menambah durasi kalau tidak ada tab yang terlihat.
+- Baris: tiap tulisan ±2–3 baris (put + alarm) → ±300/turnamen; baca ±5.000. Jauh di bawah batas.
+- Melewati batas: permintaan gagal sampai 07.00 WIB → semua HP "Offline", aksi "Tidak ada internet · belum tersimpan";
+  host keluar lewat Cabut semua (jalan tanpa internet). Keputusan 173: tetap gratis; tech-infra memantau dashboard
+  mingguan; Workers Paid (US$5/bulan, 1 juta permintaan + 400.000 GB-s) hanya kalau mendekati batas.
+- **Belum sekarang** (bukan scope 3.11.0): cache jawaban penonton di Worker, WebSocket + hibernation DO (±20:1 untuk
+  durasi, tapi perubahan besar relay dan klien), interval ambil lebih panjang (melanggar U-CH13). Dibuka lagi kalau
+  durasi mendekati batas.
+
+### 22.10 Keamanan (direview security 2026-12-10: verdict + risiko diterima di `docs/security.md` → Co-host)
+
+- **S1. Relay tidak memeriksa isi turnamen** (keputusan 169, 19.13). Yang ditegakkan relay: token, sesi PIN, `dead`,
+  versi app, `tournament.id` (R7), serah hanya untuk slot yang ditunjuk host (R16–R17). Yang ditegakkan HP host: cek
+  sempit 22.5.3 (rusak, id lain, `MAJOR.MINOR` lain, `createdAt` berubah → cabut semua). Guard isi milik host dari spec
+  awal dibatalkan karena keputusan 169 memberi co-host semua aksi turnamen. Biaya: tidak ada uang; lebih sedikit kode
+  dari spec awal.
+- **S2. Risiko diterima** (19.13 "wewenang lebih luas = link bocor lebih merusak"): pemegang link **+ PIN** bisa
+  mengeluarkan pemain, menghapus court, mengubah config/format playoff, mengakhiri, atau mengosongkan skor; HP host
+  menyimpannya (C8). Cabut menghentikan, tidak mengembalikan (riwayat versi: 19.10). Mitigasi: PIN lisan, 5 percobaan
+  per link, maksimal 2 slot, Cabut/Cabut semua. Token terlihat di address bar, riwayat browser, tangkapan layar; tanpa
+  PIN tidak bisa menulis.
+- **S3.** Brute force token: 22.2 (≈ 79 bit, dibatasi kuota). Brute force PIN: 5 per link lalu mati (I-CH7), peluang
+  0,05%. Tidak ada rate limit per IP (tidak ada sebelumnya juga); penyalahgunaan kuota = DoS seluruh app (sudah benar
+  sejak 2.5.0, POST anonim). Pemegang link tanpa PIN bisa sengaja mematikan link itu dengan 5 PIN salah, termasuk sesi
+  co-host yang sedang dipakai (DoS satu slot; host Cabut → Undang): **diterima, keputusan 178 (2)**.
+- **S4.** Decode ketat di host (22.5.3) dan di klaim serah adalah permukaan baru: test dengan payload jahat yang dipakai
+  review 3.2.0/3.8.0/3.10.0 ditambah amplop rusak (tipe salah, `cohosts` 3 entri, slot 3, id kembar, `rev` string,
+  `payload` objek, `hostKey` bukan hex, `handover.slot` 3, `declined.reason` asing).
+- **S5.** Dependensi baru **`qr`** (pub, encoder QR Dart murni) + painter sendiri untuk 24f — **lolos vetting dengan
+  syarat** (`docs/security.md` → Co-host → `qr`): versi dipatok persis `qr: 4.0.1` (butuh Dart ^3.13.0; toolchain
+  lokal Dart 3.13.3 dan CI Flutter 3.47.4 memenuhi, `environment.sdk` tidak perlu diubah; kalau `pub get` gagal →
+  `3.0.3`), sha256 dari `pubspec.lock` dicatat, grep sumber pub-cache sebelum merge. Alternatif `qr_flutter` menarik
+  lebih banyak kode; menulis encoder sendiri tidak sepadan. `sessionStorage` lewat `dart:js_interop` (pola `open_home_web.dart`), tanpa
+  dependensi baru.
+- **S6.** `hostApp` diambil dari payload tulisan host; co-host tidak bisa mengubahnya (R7 tidak menulis `hostApp`).
+- **S7. PIN di relay**: dibuat `crypto.getRandomValues` tanpa bias, dikembalikan sekali, disimpan `SHA-256(T:PIN)`,
+  dibandingkan `crypto.subtle.timingSafeEqual`, tidak pernah di log (Worker tidak `console.log` body). Storage hanya
+  memegang `SHA-256(T)`, jadi PIN tidak bisa ditebak offline tanpa `T` (koreksi security #9); perlindungan pemegang link
+  = hitungan atomik per link (I-CH7). Cukup (security).
+- **S8. Sesi tab** `S` di `sessionStorage` (bukan PIN mentah, bukan `localStorage`); relay menyimpan hash ≤ 4 per slot
+  dengan umur **24 jam** (keputusan 178 (1)); dicabut/dilepas/mati/kedaluwarsa → tidak berlaku. Pemulihan tab tertutup
+  atau tab duplikat bisa membawa sesi (diterima, dibatasi 24 jam). App biasa
+  di tab yang sama membaca entri itu hanya untuk R14 (22.7).
+- **S9. Serah**: I-CH6. Token host baru dibuat klien (`Random.secure`, 256 bit), relay hanya menerima hash-nya.
+  Klaim butuh `T.S` slot yang ditunjuk + serah tertunda belum lewat 20 detik + `If-Match`; satu `put`. Uji wajib: dua
+  klaim paralel → satu 200; klaim slot lain → 410; token host lama setelah serah → 403 untuk R5/R6/R9–R12/R16
+  (AC-CH26); token co-host tidak bisa R16 (AC-CH30).
+- **S10. Amplop publik bertambah**: `dead`, `ready`, `app`, `active`, `hostKey`, `handover.slot`, `handed`, `declined`.
+  Siapa pun yang punya kode live (penonton) bisa melihat versi app co-host dan apakah browser co-host punya turnamen
+  berjalan. Dipilih supaya dialog serah tidak butuh permintaan bertoken tambahan (dan frame "memuat"); alternatifnya
+  `GET /live/:code/cohosts` bertoken host saat dialog dibuka. **Diterima** (security #10).
+- **S11. Hive di browser co-host** dibuka baca saja (`CoHostStore`); tulisan pertama hanya di klaim serah. Dua tab
+  origin yang sama (app biasa + co-host) sudah berbagi Hive sejak 3.10; risiko tab app biasa menimpa `active` setelah
+  serah sama dengan dua tab app biasa sekarang. Jalur klaim membaca fresh (`reopen`, 22.6).
+- **S12. Permukaan relay tertutup** (security #1, I-CH9): rute tetap 22.3, DO hanya dibuat lewat `https://live/create`,
+  `gen` per DO. Tanpa ini siapa pun yang tahu kode bisa membuat ulang DO yang kedaluwarsa dengan `X-Token-Hash`
+  pilihannya → pelepasan palsu (turnamen terhapus dari HP host) atau adopsi payload palsu.
+- **S13. Atomik semua handler** (security #2, I-CH8): tanpa itu tulisan bersyarat kehilangan data (dua 200 dari `rev`
+  sama), Cabut bisa dibatalkan R7 paralel, hitungan PIN salah bisa turun.
+- **S14. Batas ukuran turnamen** (security #3, 22.5.4) sebagai "rusak" di codec, satu validator.
+- **S15. `tokenHash` R17** (security #4): `^[0-9a-f]{64}$` dan prefiks ≠ `hostKey` sekarang. Hash tanpa preimage (co-host
+  jahat yang ditunjuk) tetap bisa membuat live tanpa host sampai TTL: diterima (penerima memang dipilih host).
+- **S16. Token host di URL "Buka di browser"** (22.8b): baru, belum direview; wajib review security sebelum CH-16 merge.
+- **S17. Origin bersama** (security #11): `asepsugi.github.io` dipakai semua proyek Pages host; skrip di repo Pages
+  lain bisa membaca IndexedDB app (sejak 2.5.0). Jangan taruh konten tak tepercaya di origin itu.
+
+### 22.11 Pertanyaan untuk host
+
+Terjawab: **Q-1** (keputusan 169: cek sempit + toast "Co-host dicabut · perubahan tidak sah"), **Q-2** (keputusan 172:
+dialog/sheet tetap terbuka dengan "Menyimpan…", tanpa frame baru), **Q-3** (keputusan 173: tetap gratis, dipantau).
+
+- **[Q-4, dijawab keputusan 177: "Co-host n tidak bisa menerima · belum diserahkan"]** HP co-host yang ditunjuk menolak serah karena data turnamen tidak terbaca di app-nya (rusak, atau
+  `MAJOR.MINOR` berubah setelah dialog dibuka; R18 `invalid`). PRD belum punya teks untuk HP host lama. Rekomendasi:
+  "Co-host 1 tidak bisa menerima · belum diserahkan" (fakta, tanpa penjelasan, pola 19.4 o). Sampai dijawab app memakai
+  "Co-host 1 tidak terhubung · belum diserahkan" (teks yang sudah ada). Hanya mungkin lewat bug atau web dirilis di
+  tengah malam main.
+- **[Q-5] (hanya kalau CH-17 membuktikannya)** Di iPhone, browser dalam-app yang tidak bisa membuka Safari (atau
+  `SFSafariViewController` yang tidak terdeteksi) tidak mendapat "Buka di browser"; host baru di sana kehilangan turnamen
+  kalau wadahnya dibersihkan. Rekomendasi: terima tanpa teks tambahan (pola keputusan 178: hanya fakta + aksi), cukup
+  catat di uji HP host. Tidak menahan kode.
+
+Asumsi tanpa pertanyaan (paling aman, bisa dibalik tanpa ubah data): **A-1** "Offline" hanya dari gagal *mengambil*.
+**A-2** Cabut semua dengan dialog versi online yang gagal di tengah jalan → toast 24m, tidak ada yang berubah (bukan
+diam-diam jalur offline yang membuang data co-host). **A-3** Tulisan yang ternyata sampai setelah toast "belum
+tersimpan" muncul pada pengambilan berikutnya (bukan hilang); ketukan ulang di Input Skor dengan isian sama = `saved`
+(22.5.2 langkah 5). **A-4** Boot dengan klaim serah yang belum terkonfirmasi dan tanpa internet → turnamen itu belum
+ditampilkan sampai online (lebih baik daripada dua HP sama-sama merasa host). **A-5** R16 ditolak karena amplop dialog
+basi (co-host keluar, link mati, versi berubah dalam ≤ 10 detik) → baris dialog diperbarui + toast "Data diperbarui ·
+ulangi" (24aa). **A-6** Interval ambil 3 detik hanya di HP host lama selama "Menyerahkan…" (≤ 20 detik), supaya hasil
+tampil cepat tanpa mengubah U-CH13 untuk yang lain. **A-7** Batas 64 pemain total (22.5.4) tidak tercapai di malam
+nyata; di batas itu Tambah pemain tidak tersedia seperti court penuh (tanpa teks baru). **A-8** "Buka di browser" tidak
+tampil di browser dalam-app yang terbukti tidak bisa membuka browser luar (CH-17), tanpa teks pengganti. **A-9** Sesi
+tab 24 jam dihitung dari PIN benar, tidak diperpanjang pemakaian (keputusan 178 menyebut umur, bukan jeda diam).
+
+### 22.12 Data test (nama test = ID PRD)
+
+Fixture bersama `test/services/co_host_fixture.dart`: 19.7 "Mabar Jumat PB Garuda", Padel, Mixed, 16 pemain
+(Andi … Sari, urutan frame 24f), Court 1–4, Americano 21, booking 19.00–22.00, `clockProvider` 19.30 dst., live
+`K7M2QX`, token co-host `4HTW…` (Rina, slot 1, PIN **4831**) dan `9KQP…` (Budi, slot 2, PIN **7205**). PIN undangan
+berikutnya di fixture: 3916 (19K), 6047 (19O). Tiga `ProviderContainer` (host, Rina, Budi) berbagi satu `FakeRelay`
+(`test/services/fake_relay.dart`, dipindah dari `live_score_test.dart` dan mengikuti R1–R18 persis tabel 22.3, PIN,
+`gen`, dan jam relay diinjeksikan (sesi 24 jam, `until` serah) — kontrak yang sama diuji `smoke.sh` terhadap relay asli). Container co-host memakai `TabSession` memori
+dan `CoHostStore` di atas `TournamentStore.memory()` yang bisa diperiksa "tidak ada tulisan".
+
+| Test | Langkah | Hasil wajib |
+|---|---|---|
+| AC-CH1 | host tanpa co-host: semua test 3.10 + live_score_test | tidak ada `GET` dari host; `PUT` tanpa `If-Match`; mutator mengubah state sinkron; tidak ada R14 tanpa entri `sessionStorage` |
+| AC-CH2 | Undang live mati → R2; live menyala → R9; jaringan putus | kode baru + slot 1 + PIN / kode sama; putus → tidak ada sesi baru, live tetap |
+| AC-CH3 | Rina buka link → PIN 4831 → Jadwal | aksi = kolom Co-host 19.2 (tanpa Co-host, Hentikan, Selesai); Hive HP Rina: nol tulisan; satu pengambil |
+| AC-CH4 19A | Rina isi R3 Court 2 12–9 (v41), C3 11–10, C4 13–8, C1 14–7 (v44), Buat R4 (v45); host ambil | host & penonton punya R4 ≤ 1 siklus ambil; Hive host = v45 |
+| AC-CH5 19B | v47; Rina C2 12–9 → v48; host (v47) C2 11–10 | 412 → `matchChanged("Court 2")`; C2 = 12–9 |
+| AC-CH5 19B-poll | sama, tapi host sudah mengadopsi v48 saat Input Skor masih terbuka (`openedAs` = Belum) | tidak ada `PUT`; `matchChanged("Court 2")` |
+| AC-CH6 19C | v49; Budi C4 10–11 → v50; host C3 13–8 dasar v49 | `keepOpen`; ketuk lagi → v51; C3 13–8, C4 10–11 |
+| AC-CH7 19D | v52 R4 lengkap; Rina & Budi Buat R5 dari v52 | satu R5 (v53); yang kalah `roundExists(5)` |
+| AC-CH8 19E | Rina offline, simpan C1 12–9 | `offline` setelah 10 dtk (fake timer), state tidak berubah, `offline` tag setelah 2 ambil gagal; online → 19B pola |
+| AC-CH8 timeout-landed | `PUT` sampai di relay tapi balasan hilang; ketuk lagi isian sama | 412 dengan payload byte-sama → `saved`, tanpa toast bentrok |
+| AC-CH9 19F | v60; host offline → Cabut semua; host isi C2 13–8 lokal; Rina C3 → v61; host online | R5 → cabut semua, relay = salinan host (C2 terisi, C3 Belum) v62; Rina `revoked` |
+| AC-CH9 slot-terakhir | sama, turnamen di slot terakhir (setelah Selesai) | `LiveSession.takeover` → R5 dengan salinan slot terakhir saat online, kunci terhapus |
+| AC-CH10 | Cabut slot 2 (R10) | Budi `revoked` ≤ 1 ambil; Rina tetap bisa; link Budi dibuka lagi → penonton tanpa layar PIN |
+| AC-CH11 19G | slot 1+2 aktif → R9 `409 full`; cabut 2 → undang → slot 2 id baru + PIN baru | token Budi lama → 403 selamanya |
+| AC-CH12 19H | Rina Akhiri → v70; Budi Lanjutkan +1 jam C1, C2 → v71; Rina Akhiri → v84; host Selesai | tidak ada R6 `revoke`; `cohosts` tetap 2 di semua langkah; host: tag tetap, Undang tidak tampil setelah diakhiri; Selesai → slot terakhir host = v84 dan tetap mengadopsi |
+| AC-CH12 lanjut-slot-terakhir | setelah Selesai, Rina Lanjutkan dari Jadwal → v85 | host: turnamen pindah ke slot aktif (22.4a), Beranda "Lanjutkan" |
+| AC-CH13 | Hapus & mulai baru online/offline tanpa serah; Hentikan | R12 / `liveTrash` lalu R12 saat online; co-host `gone` |
+| AC-CH14 | 17A–17E, 16A (Buat bagan + GU11), tukar 15.3, Batalkan dari container Rina | hasil `encode` sama persis dengan aksi yang sama di container host |
+| AC-CH14a 19L | v57; Rina tambah Hana → v58; Budi Tambah jam C4 +1 jam → v59; Rina Buat R7 → v60; ulang 3.3a (Tambah round + Atur pasangan Fixed) dan GU9 dari Rina | `encode` sama dengan container host melakukan aksi yang sama; host mengadopsi v60 tanpa toast |
+| AC-CH15 | host container dibuang (app ditutup), Rina 3 skor, host dibuat ulang online / offline | online: 3 skor diadopsi + Hive; offline: salinan lokal + `offline`, `commit` → `offline` |
+| AC-CH16 19J | `hostApp` 3.11.0, co-host 3.12.0 → `versionMismatch`; 3.11.1 → bisa; relay R7 `409 version` | – |
+| AC-CH17 | payload > 256 KB | `tooLarge`, tanpa timer coba ulang |
+| AC-CH18 | token co-host: R12, R9, R10, R11, R5, R16; R7 dengan `T` tanpa sesi / sesi salah | 403/401/428; smoke.sh juga |
+| AC-CH19 | setelah 19A, Cabut semua, relay dihapus | Hive host memuat semua skor v41–v45 |
+| AC-CH20 19K | PIN 4381 → `left` 4; 4831 → sesi; tab baru → 4831 (fails tetap 1); 1111, 1234, 0000 → `left` 3, 2, 1; 2580 → `410 dead`; 4831 sesudahnya → 410; Rina (sesi lama) ambil → `dead` ≤ 1 siklus; Budi tetap menulis; host: `coHosts[0].dead`, slot terisi; Cabut → Undang → PIN 3916 → Rina masuk | link lama + 4831 → penonton; I-CH7: 6 R13 salah paralel → tepat 5 dihitung (smoke.sh) |
+| AC-CH21 | muat ulang tab (sesi ada) → R14 tanpa layar PIN; `TabSession` dikosongkan (tab ditutup) → layar PIN; R13 jaringan putus → toast, `fails` relay tidak berubah; link dicabut/dilepas → penonton tanpa layar PIN | – |
+| AC-CH22 19M | v75; Budi Keluar → R15 | slot 2 kosong, host tag "1 co-host" ≤ 1 siklus tanpa toast, `rev` tetap 75; Hive Budi tidak berubah; link Budi + 7205 → penonton "Akses co-host dicabut"; Rina keluar juga → host mode sendiri; R15 jaringan putus → tetap co-host, toast |
+| AC-CH23 19N | v80; relay menerima v81 dari Rina dengan `createdAt` lain; ulang untuk id lain, app 3.12.0, payload rusak; lalu v81 sah yang mengeluarkan 3 pemain / menghapus court / `finishNow` | 4 jenis: host tetap v80, R5 → relay v82 = isi v80, `coHosts []`, toast, Rina & Budi `revoked`, Hive tanpa v81; jenis sah: diadopsi |
+| AC-CH24 | Akhiri; Cabut slot 1; Cabut slot 2 | item + tag ada selama slot > 0, Undang tidak tampil; slot 0 → hilang |
+| AC-CH25 19O | v84 di slot terakhir host; Rina & Budi `ready`; host serah ke slot 1 | ≤ 20 dtk (fake timer): R16 → amplop `handover {1}` → Rina klaim (Hive Rina: `active` = v84, `live.token` baru, `claim` hilang) → host lama `hostKey` beda → pelepasan; Hive Andi tanpa turnamen itu; `rev` tetap 84; Budi: `cohosts` minus slot 1, tetap menulis dengan sesi lama; penonton tanpa 200 baru |
+| AC-CH26 | setelah 19O: Rina Lanjutkan → v85 → Undang → slot 1 PIN 6047; Rina Cabut Budi; Rina Hentikan | slot 1 terisi undangan baru; token Andi → 403 untuk R5, R6, R9–R12, R16 |
+| AC-CH27 | setelah 19O: container Rina dibuang, dibuat ulang dengan alamat biasa offline; lalu dengan link co-host lama | Beranda: turnamen terakhir (diakhiri) dari Hive Rina; link lama → boot host, tanpa layar PIN (U-CH25); Cabut semua offline → `takeover` |
+| AC-CH28 19P | Rina tidak mengambil (tab tertutup); Budi `active = true` (pelapor bendera); serah ke slot 1 | baris Budi mati "Ada turnamen aktif"; 20 dtk + GET terakhir → "Co-host 1 tidak terhubung", tidak ada yang berubah; varian: Budi membuat turnamen setelah dialog dibuka → klaim langkah 1 → R18 `active` → toast punya turnamen aktif, Hive Budi tidak tersentuh |
+| AC-CH28 putus | klaim sampai di relay, balasan ke Rina hilang dan host lama offline saat GET terakhir | Rina: `claim: true` → GET → host; Andi: "Tidak ada internet · belum diserahkan", lalu saat online `hostKey` beda → pelepasan + toast; tidak pernah dua `tokenHash` (relay) |
+| AC-CH28 kedaluwarsa | Rina klaim setelah `until` | 410; snapshot Hive Rina dipulihkan; Andi tetap host |
+| AC-CH29 19P-tanpa / 19Q | mulai tanpa menunjuk (slot `null`) pada turnamen di slot terakhir; 19Q: host `offline` | 19P: R11, turnamen tetap di slot terakhir Andi mode sendiri, live tetap; 19Q: dialog lama, Hapus & mulai baru → `liveTrash` → R12 saat online, co-host `gone` |
+| AC-CH30 | token co-host R16; Budi R17 saat `handover {1}`; R17 tanpa `If-Match` / `rev` basi | 403; 410; 428 / 412 |
+| 22.5.3 properti | `remote_check_property_test.dart` (22.5.3) | semua mutator `ok`; 4 jenis `invalid` |
+| 22.5.3 decode | amplop & payload jahat (S4) | tidak diadopsi, tanpa crash, tanpa tulis Hive |
+| 22.4 sinkron | mode sendiri: semua mutator → `SynchronousFuture`, state berubah sebelum `await` | – |
+| SEC-1 rute (smoke) | `POST /live/K7M2QX` (dengan dan tanpa `X-Token-Hash`), `PATCH /live/K7M2QX`, `PUT /live/K7M2QX/x`, `POST /live/K7M2QX/cohosts/3`, `GET /live/K7M2QX/handover` | `405`/`404`; `GET /live/<kode baru>` sesudahnya tetap `404` (tidak ada DO dibuat) |
+| SEC-2 atomik (smoke + FakeRelay) | v52: dua `PUT If-Match: "52"` paralel (host + Rina); R7 ‖ R10 (Budi menulis sambil dicabut); R6 ‖ R13 salah; R13 salah ‖ R13 salah ×6 | tepat satu `200 {rev: 53}` + satu `412`; Budi tidak kembali di `cohosts`; `fails` tidak pernah turun, tepat 5 dihitung |
+| SEC-3 batas (22.5.4) | tiap baris tabel: tepat di batas, batas + 1; 65 pemain total; nama pemain 101 karakter; 17 match di satu round; court ujung 525.601 | di batas `ok`, lewat batas `decode` null + `canEncode` false; via relay → AC-CH23 (data tidak sah); semua batas sekaligus → provider < 1 dtk |
+| SEC-4 R17 hash | `tokenHash` 63 hex, huruf besar, prefiks = `hostKey` sekarang | `400`, serah tetap tertunda, `tokenHash` relay tidak berubah |
+| SEC-5 R2 | R2 lalu R7 Rina langsung (tanpa PUT host) | `200` (bukan 409): `hostApp`/`tid` dari R2; DO tanpa `hostApp` (buatan FakeRelay) → `409 tournament` |
+| SEC-6 ukuran (smoke) | `PUT` chunked tanpa `Content-Length` 300 KB dan 10 KB (`curl -H 'Transfer-Encoding: chunked'`), `Content-Length` 300 KB, R13 body 600 byte (chunked dan biasa) | `413`; `204`; `413`; `413` |
+| SEC-7 header (smoke) | R2, R9, R13, `GET` 200, 412 | `Cache-Control: no-store`; preflight `PUT` memuat `If-Match` di `Allow-Headers` |
+| AC-CH20 sesi-24j (FakeRelay, jam palsu) | Rina PIN 4831 pukul 19.30; R7 pukul 19.29 besok → 200; pukul 19.31 besok → `401 pin` | `needPin`, layar PIN; PIN 4831 → sesi baru, `fails` tetap |
+| gen (FakeRelay) | DO K7M2QX dihapus lalu dibuat ulang (kode sama, `gen` lain, `hostKey` lain) | host: sesi live null, turnamen tetap di Hive (bukan pelepasan, bukan adopsi); Rina: `gone` |
+| AC-CH25 putus (dba) | klaim Rina dengan `Exception` buatan setelah 4.1, 4.2, 4.3, 4.4, dan setelah R17 `200`; boot ulang di atas `Box` yang sama, online/offline | keadaan = tabel 22.8a langkah 6; `lastFinished` lama Rina kembali di semua putus sebelum R17 `200`; offline → turnamen klaim tidak tampil |
+| AC-CH28 dua-tab (dba) | tab co-host Budi membuka box, tab app biasa Budi memulai turnamen, serah ke Budi | `reopen` → R18 `active`; Hive Budi tidak tersentuh |
+| AC-CH28 privat (dba) | `CoHostStore` di atas `TournamentStore.memory()` (fallback) | R18 `invalid`, nol tulisan |
+| `LiveSession` (dba) | fixture 3.10 (4 kunci), 3.11 penuh (+ `gen`), kunci baru rusak satu per satu, kunci lama rusak; `liveTrash` rusak / 5 entri | per kunci → bawaan, bukan `null`; lama rusak → `null`; mode sendiri `toJson` byte-sama fixture 3.10; `liveTrash` 4 terbaru, entri bentuk salah dibuang; `claim: true` tidak dimuat `LiveHostController` |
+| 22.8b deteksi | tabel UA (Chrome Android, Custom Tabs, WebView `; wv)`, WhatsApp/Instagram/FB Android & iOS, Safari, `SFSafariViewController`, Chrome iOS) dari CH-17 | `android`/`ios`/`none` sesuai tabel |
+| 22.8b pindah | link `#/host/K7M2QX-<H>` di browser kosong (online); `H` salah; slot aktif berjalan; offline | `active` + `live` tertulis, URL bersih; salah → alamat biasa tanpa tulisan; berjalan → tanpa tulisan; offline → coba lagi |
+
+### 22.13 Jebakan untuk reviewer
+
+1. **Mode sendiri harus byte-sama 3.10** (AC-CH1): host tanpa co-host tidak `GET`, tidak pakai `If-Match`, tidak
+   menunggu. Diff yang mengubah `LiveHostController._send` untuk mode sendiri = salah.
+2. Jangan memanggil `sharedSync.commit`/relay dari widget. Satu-satunya pemanggil tulisan turnamen = `_commit`. Layar
+   hanya `await` mutator dan menampilkan `CommitResult` (pola `saveActive`: CLAUDE.md "Aturan setiap perubahan").
+   PIN, Keluar, dan serah memanggil controller (`CoHostSession`, `HandoverController`), bukan `LiveRelay` langsung.
+3. `_commit` mode sendiri wajib **sinkron** (`SynchronousFuture`); `async` biasa membuat ratusan test lama membaca state
+   lama dan menggeser frame golden.
+4. Adopsi remote lewat `state =` (`adoptRemote`), bukan field privat: `_configOwner` harus mencatat config hasil decode,
+   kalau tidak layar yang memanggil `startIfNeeded(config)` dengan config dari adopsi sebelumnya meregenerate jadwal
+   (21.12 #6). Jangan bandingkan config dengan `identical` lintas adopsi.
+5. `canEncode` sebelum adopsi (22.5.3 langkah 2): `listenSelf` meng-assert di debug, jadi payload jahat yang lolos
+   decode tapi gagal `canEncode` membuat test crash, dan di rilis diam-diam tidak tersimpan.
+6. Cek `openedAs` sebelum kirim (22.4): tanpa itu 19B lolos sebagai tulisan sah setelah pengambilan berkala.
+7. Hasil ambil yang dimulai sebelum commit selesai wajib dibuang (I-CH2), kalau tidak state berkedip v_lama → v_baru.
+8. `GET` tanpa header (tanpa `Authorization`, tanpa `If-None-Match`): header membuat preflight tiap 10 detik = 2×
+   permintaan Worker (22.9).
+9. Batas tunggu tulis 10 detik di commit, bukan `LiveRelay._timeout` 15 detik.
+10. Timeout ≠ gagal: relay mungkin sudah menerima. Jangan "mengoreksi" dengan kirim ulang otomatis (C4); pakai aturan
+    byte-sama 22.5.2 langkah 5. Sama untuk klaim serah: hasil tidak diketahui → `claim: true` + `hostKey`, bukan klaim
+    ulang membabi buta.
+11. Mutasi gugur: `flipCheck` → `resolve` tetap di dalam mutator (sebelum `_commit`), bukan di sync; `copyWith` membawa
+    `phase`/`groupKnockout` (CLAUDE.md Pitfalls). Co-host menjalankan kode yang sama, bukan salinan.
+12. Jam: Buat round **tidak** mencatat jam (match tanpa waktu; `drawSeed` dari id turnamen), jadi HP lain tidak
+    melompat. Sejak keputusan 169 Kelola court, Tambah jam, dan Lanjutkan juga bisa dari HP co-host dan menulis
+    `startMinute`/ujung booking dari **jam HP yang menekan** (19.4 j, diterima). Jangan menambah "koreksi jam" atau
+    jam relay ke payload; yang memakai jam HP sendiri tetap `canGenerateNextRound(now)`, `courtsAvailableAt(now)`,
+    hitung mundur.
+13. Mexicano: Buat R(n+1) memakai Klasemen `state` terbaru; aman karena tulisan dari dasar basi ditolak (412). Jangan
+    "menyegarkan" state di tengah mutator.
+14. Co-host tidak boleh memakai `LiveTournamentController` (baca saja). Co-host membuka Hive **hanya** lewat
+    `CoHostStore` dan menulis hanya di klaim serah; `TournamentController.build()` di mode co-host wajib kosong (bukan
+    `loadActive()` milik HP itu). Host tidak boleh menyimpan token co-host maupun PIN.
+15. `rev`/`meta` tidak disimpan (22.6); jangan menambahkannya ke `LiveSession` "supaya cepat".
+16. `LiveHostController` di mode bersama: tidak `_send`, tidak "Menunggu internet", `sentAt` = `at` amplop. Saat kembali
+    ke mode sendiri karena Cabut semua **offline** atau data tidak sah, kiriman tanpa syarat berikutnya adalah takeover
+    yang disengaja; untuk turnamen di slot terakhir lewat `LiveSession.takeover` (22.4a), karena `_isLive` 3.10 hanya
+    melihat slot aktif.
+17. **Akhiri tidak mencabut** (keputusan 169). Jangan menambah `revoke` di R6 atau mencabut di `finishNow`; jangan
+    menyembunyikan item Co-host setelah diakhiri selama slot > 0 (U-CH17).
+18. **Cek sempit, bukan guard isi** (22.5.3): jangan menambah pemeriksaan pemain/court/config/`isFinished`, dan jangan
+    menyaring cek dengan `by` (berlaku untuk semua versi yang diadopsi).
+19. **Pelepasan serah tanpa R12** (22.8a): sesi live di-null-kan dulu, baru turnamen dihapus; kalau dibalik,
+    `_onTournament` menganggapnya dibuang dan menghapus live milik host baru. Kode yang diserahkan tidak pernah masuk
+    `liveTrash`.
+20. **Simpan dulu, baru klaim** (I-CH6). Klaim sebelum Hive tertulis bisa meninggalkan turnamen dengan token host yang
+    hanya ada di memori tab.
+21. Status host ditentukan `hostKey` amplop, bukan keyakinan lokal. Jangan menganggap "403 = live mati" sebelum cek
+    `hostKey` (pelepasan 19.4 o).
+22. Batas 20 detik serah: HP host lama memakai jam lokal sejak `202` + satu GET terakhir; relay memakai `until`. Jangan
+    membandingkan jam HP dengan jam relay.
+23. Promosi co-host → host di tempat: `CoHostStore.promote()` + `becomeHost`; **jangan** memuat ulang halaman atau
+    meng-invalidate `tournamentProvider` (Input Skor yang terbuka harus bertahan, 19.3a langkah 20).
+24. PIN: hash dihitung sebelum `storage.get`, tidak ada `await` non-storage di antara baca dan tulis (I-CH7); jawaban
+    `left` dari relay, bukan hitungan app; PIN tidak pernah di `sessionStorage`, log, atau URL.
+25. Sync host berjalan selama `coHosts` tidak kosong **di layar mana pun** dan untuk turnamen di slot terakhir
+    (22.4a); berhenti hanya di mode sendiri.
+26. **Rute relay** (I-CH9): handler baru = baris tabel 22.3 + entri daftar rute Worker **dan** DO. Jangan
+    meneruskan "sisanya" ke DO; jangan membaca `X-Token-Hash` di luar `/create`.
+27. **Atomik semua handler** (I-CH8): review tiap handler DO dengan mencari `await` di antara `storage.get` dan
+    `storage.put`; selain operasi storage = salah, termasuk `sha256()`, `request.text()`, `readPayload()`. Pola 3.10
+    (`authorized()` setelah `load()`) wajib diubah.
+28. **`gen` sebelum `hostKey`** (22.5.1, 22.8a): `gen` beda = live hilang, bukan pelepasan. Jangan menghapus turnamen
+    karena `hostKey` saja.
+29. **Batas = rusak, satu validator** (22.5.4): batas ada di `TournamentLimits` dan dipakai `decode` + `canEncode`;
+    jangan memeriksanya hanya di `RemoteCheck` (simpanan lokal dan penonton juga) dan jangan menambah penulis yang bisa
+    melewatinya tanpa penjaga.
+30. **Urutan tulis klaim** (22.8a langkah 4): `claimUndo` → `lastFinished` → `live{claim}` → `active` → R17. Pemulihan
+    selalu dari `claimUndo`, bukan snapshot memori, bukan hapus berdasarkan id. `LiveHostController` tidak memuat sesi
+    `claim: true`.
+31. **Baca fresh sebelum klaim**: `CoHostStore.reopen()` sebelum langkah 1 dan 4; snapshot box tab co-host basi.
+32. **Sesi 24 jam di relay**, bukan di app: app hanya bereaksi pada `401 pin`; jangan menyimpan jam sesi di
+    `sessionStorage`.
+33. **`no-store` + body terbatas** di Worker, bukan di DO; `Content-Length` saja tidak cukup (bisa tidak ada/bohong):
+    stream dibaca dengan batas. Jangan `await request.text()` di jalur publik.
+34. "Buka di browser" (22.8b): link `#/host/` hanya dibuat saat tombol diketuk, tidak pernah ditampilkan; browser luar
+    membuktikan `hostKey` sebelum menulis; WebView asal tidak melepas.

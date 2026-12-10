@@ -473,7 +473,9 @@ Frame di hi-fi adalah kriteria selesai. Ringkasannya:
 - Format simpanan: `schemaVersion` 2 + **`appVersion`** (versi app yang menulisnya). Data rusak, dari skema lain,
   atau tanpa `appVersion` diabaikan (app tetap terbuka). **Turnamen dari app lama (1.x, skor per set) tidak dimuat di
   app v2** — keputusan host 2026-10-22.
-- Satu-satunya data yang keluar dari HP adalah live score (5.11), dan hanya setelah host memulainya.
+- Satu-satunya data yang keluar dari HP adalah live score (5.11), dan hanya setelah host memulainya. Co-host (rencana
+  3.11.0, §19) menumpang live yang sama; selama ada co-host, salinan relay jadi sumber kebenaran dan HP host menyimpan
+  setiap versi yang diterimanya.
 
 ### 5.11 Live score (12a–12o)
 - Host memulai live dari menu ⋯ Jadwal (Fixed dan Mixed, juga setelah diakhiri) lewat dialog "Mulai live score?",
@@ -494,6 +496,8 @@ Frame di hi-fi adalah kriteria selesai. Ringkasannya:
   belum tentu ada round berikutnya; Jadwal host tetap menulisnya (PATCH 3.8.1, B-20, hi-fi 12l).
 - Relay tanpa database: satu salinan terakhir per kode, terhapus 3 hari setelah perubahan terakhir atau saat Hentikan.
   Aturan rinci: `design/spec/logic.md` §11.
+- Co-host (rencana 3.11.0, §19, keputusan 163–175; host bisa menyerahkan turnamen ke co-host saat mulai turnamen baru, 175): link co-host + PIN terpisah dari link penonton dan memakai kode
+  live yang sama; link penonton tetap baca saja.
 
 ---
 
@@ -652,7 +656,8 @@ Pertanyaan terbuka:
 | 2.0 | Redesain v2 + format skor Race to/Best of/Americano + WO per format + perbaikan logika (`logic.md`) | Sedang dikerjakan |
 | Berikutnya | Rilis Play Store (keystore sendiri), history banyak turnamen, multi-device | Belum |
 | 3.8.0 (rencana) | Grup + Gugur (Fixed, §16): 2 atau 4 grup, court dikunci per grup, 2 besar tiap grup lolos ke bagan silang, format skor per babak, perebutan juara 3. Diusulkan host 2026-11-12 (backlog), dibuka lagi 2026-11-17 (keputusan 93–101); usulan GU1–GU16 + Q1–Q4 disetujui (keputusan 102); hi-fi 19a–22r disetujui (keputusan 103) | Dirancang (PRD + hi-fi) |
-| Backlog | Monetisasi: buka ke publik, login Google (hanya untuk membuka fitur berbayar; app tetap jalan offline tanpa login), langganan per host, histori pertandingan milik host. Web/PWA dulu → Play Store → iOS kalau Android ramai. Usulan fitur terkunci: tambah pemain/jam/court setelah turnamen mulai, Sparing, Live Score, pilihan Total Point. Arah teknis: Firebase (Auth + Firestore + Functions), pembayaran Midtrans QRIS bayar di muka per periode. Dibahas host 2026-11-12, belum diputuskan | Belum |
+| Backlog | Monetisasi: buka ke publik, login Google (hanya untuk membuka fitur berbayar; app tetap jalan offline tanpa login), langganan per host, histori pertandingan milik host. Web/PWA dulu → Play Store → iOS kalau Android ramai. Usulan fitur terkunci: tambah pemain/jam/court setelah turnamen mulai, Sparing, Live Score, pilihan Total Point. Arah teknis: Firebase (Auth + Firestore + Functions), pembayaran Midtrans QRIS bayar di muka per periode. Dibahas host 2026-11-12, belum diputuskan. Co-host 3.11.0 jalan tanpa login; login nanti bisa mengikat undangan co-host ke akun dan menjadikannya fitur berbayar (keputusan 163). Riwayat turnamen permanen per akun (condong Cloudflare D1, terpisah dari relay) dibahas 2026-12-10, belum diputuskan. Catatan 2026-12-10: cari opsi relay/sinkron tanpa langganan berbayar Cloudflare (lihat memori monetisasi); belum diputuskan. | Belum |
+| 3.11.0 (rencana) | Co-host (§19): sampai 2 HP lain ikut mengisi skor/WO dan membuat round lewat link/QR tanpa login, menumpang relay live; internet wajib selama ada co-host, relay sumber kebenaran dengan nomor versi (keputusan 163–171, 2026-12-10) | Dirancang; revisi PRD/hi-fi/spec untuk keputusan 169–171 |
 
 ---
 
@@ -1163,6 +1168,84 @@ Pertanyaan terbuka:
      memperlihatkan daftar utuh tanpa gulir. Kolom Babak satu gaya di semua frame dan app: 16 px tebal 600, Juara 1 800,
      posisi grup 500 abu (CSS `.gg-bk` hi-fi; app sebelumnya 18 px/700). 22r Story diselaraskan dengan aturan §17.5: subjudul turun ke 12 (12,5
      tidak muat), baris 340 ÷ 12 = 28,33; app sudah benar. Perilaku tidak berubah.
+163. **Co-host tanpa login** (2026-12-10, host: "setuju semua rekomendasi untuk co-host"; masalah host: "kadang kalau
+     hanya 1 host dan host nya ikut main jadi harus menunggu host selesai main dulu untuk update skor ataupun generate
+     next round"): HP kedua ikut mengisi skor dan membuat round **tanpa login** dan tanpa menunggu login Google. Host
+     mengundang lewat link/QR berisi token tulis, perluasan relay live score (5.11). Alasan: masalahnya terjadi tiap
+     mabar dan relay sudah ada. Login nanti bisa mengikat undangan ke akun dan menjadikannya fitur berbayar; belum
+     dispesifikasikan. Rilis 3.11.0 (MINOR). Aturan: §19.
+164. **Wewenang co-host** (2026-12-10, sama): isi/ubah skor, WO, dan **Buat round** (Mixed/Mexicano round berikutnya;
+     Fixed: babak berikutnya yang sudah ada tombolnya). Hanya milik host: ubah/kelola pemain, Kelola court, Akhiri
+     turnamen, buang turnamen, mencabut co-host. Alasan: co-host menggantikan host yang sedang main, bukan pemilik
+     turnamen. Rincian per tombol 19.2 (sebagian usulan PM U-CHn, belum keputusan).
+165. **Internet wajib, relay sumber kebenaran** (2026-12-10, sama): selama ada co-host semua HP butuh internet dan
+     salinan di relay menjadi sumber kebenaran, karena HP host di saku atau berjalan di belakang tidak bisa jadi
+     server. Tiap perubahan dikirim dengan nomor versi; versi basi → ditolak, app memuat data terbaru dan meminta aksi
+     diulang. Host bisa mencabut co-host dan kembali ke mode offline sendirian. Aturan: 19.1 C3–C9, 19.4.
+166. **Maksimal 2 co-host** per turnamen (2026-12-10, sama); dicabut otomatis saat turnamen dibuang. Alasan: cukup untuk
+     host yang main + dua orang di pinggir lapangan, dan membatasi jumlah HP yang bisa bentrok. Aturan: 19.3, 19.4 e.
+167. **Usulan co-host U-CH1–U-CH14 disetujui** (2026-12-10, host: "setuju semua"; Q1–Q4 di 19.12): co-host boleh
+     Kosongkan skor / Hapus WO, Batalkan Rn, tukar pemain Mixed, dan Buat bagan Group - Playoff; Tambah round Fixed,
+     Format playoff, Tambah jam, dan Lanjutkan turnamen tetap milik host; Akhiri dan Hentikan live mencabut semua
+     co-host; undang menyalakan live dengan kode yang sama; membuka link = langsung aktif; co-host hanya mengubah kalau
+     `MAJOR.MINOR` sama dengan host (rilis web tidak di jam main). Aturan: 19.2–19.5, 19.11.
+168. **Hi-fi Co-host 24a–24aj disetujui** (2026-12-10, host: "setuju"): penanda mode bersama di Jadwal host = tag
+     "1 co-host"/"2 co-host" di kiri ⋯, ketuk → sheet Co-host; HP co-host bersubjudul seperti host (bukan nama
+     turnamen); sheet QR tidak bisa dibuka lagi untuk co-host yang sudah ada (link hilang → Cabut lalu Undang);
+     belum ada co-host → item Co-host langsung ke dialog undang. Contoh 19.0 dan 19G dirapikan (tanpa ubah aturan).
+169. **Wewenang co-host diperluas** (2026-12-10, host: "gw mau co-host bisa menambah pemain, court, menginput skor dll",
+     "akhiri & lanjutkan turnamen boleh"; mengubah keputusan 164 dan 167 untuk U-CH4–U-CH6, U-CH9): co-host boleh semua
+     aksi selama turnamen, termasuk Kelola/Ubah pemain, Kelola court, Tambah jam, Tambah round + Atur pasangan Fixed,
+     Format playoff, Akhiri turnamen, dan Lanjutkan turnamen. Hanya host: Undang/Cabut co-host, Hentikan live, membuang
+     turnamen (Hapus & mulai baru di HP host, keputusan 166). Akhiri **tidak** lagi mencabut co-host: link hidup sampai
+     dicabut, host membuang turnamen, atau relay menghapus data (3 hari setelah kiriman terakhir). HP host hanya
+     menolak data co-host yang rusak, turnamen lain (id), versi app `MAJOR.MINOR` beda, atau `createdAt` berubah →
+     semua co-host dicabut + toast "Co-host dicabut · perubahan tidak sah" (Q-1 spec).
+170. **Hapus & mulai baru di HP co-host** (2026-12-10, host): memutus HP itu dari turnamen host (slotnya lepas di relay)
+     lalu membuka app biasa untuk membuat turnamennya sendiri; turnamen host tidak tersentuh. Di HP host tetap keputusan
+     166 (semua co-host dicabut).
+171. **PIN co-host** (2026-12-10, host: "link co-host harus disertai dengan PIN agar lebih aman?" → "setuju"): tiap
+     undangan punya PIN 4 angka acak, tampil besar di sheet undangan host di bawah QR, disebutkan lisan, **tidak** ada
+     di link/QR. Co-host mengisi PIN sekali saat membuka link, tidak ditanya lagi selama tab itu terbuka. Relay
+     membatasi percobaan: 5 kali salah → link itu mati; host Cabut lalu Undang lagi.
+172. **Dialog/sheet menunggu relay** (2026-12-10, host: "setuju"; Q-2 spec): di mode bersama dialog/sheet yang mengubah
+     turnamen (Batalkan Rn, tukar pemain, Buat bagan, Kelola pemain, Kelola court, Tambah jam, Akhiri, Lanjutkan, dll.)
+     tetap terbuka selama menunggu relay; tombol konfirmasinya jadi "Menyimpan…" seperti Input Skor 24s. Tanpa frame
+     baru. Aturan: 19.1 C5, 19.4 a.
+173. **Relay tetap paket gratis Cloudflare** (2026-12-10, host: "setuju"; Q-3 spec): pemakaian dipantau; naik ke Workers
+     Paid (US$5/bulan) hanya kalau mendekati batas (perkiraan batas atas ±9 turnamen ber-co-host per hari,
+     `design/spec/logic.md` §22.9). Aturan: 19.13.
+174. **Jawaban Q5, Q6, Q8 §19** (2026-12-10, host: "setuju kecuali nomor 7"): (Q5) setelah diakhiri, tag dan sheet
+     Co-host tetap di HP host untuk Cabut, tanpa Undang; (Q6) di HP co-host labelnya "Keluar & mulai baru"; (Q8) PIN
+     salah dihitung per link dari HP mana pun, PIN benar tidak mereset hitungan. Q7 diganti host: saat host mulai
+     turnamen baru, salah satu co-host menjadi host turnamen lama dengan akses host sebelumnya (keputusan 175).
+175. **Serah host saat host mulai turnamen baru** (2026-12-10, host: "1. host lama yang akan menunjuk host baru,
+     2–4 setuju"): (1) dialog "Mulai turnamen baru" di HP host menampilkan co-host aktif dan host lama menunjuk satu
+     sebagai host baru; tanpa co-host atau tanpa internet → seperti sebelumnya (co-host dicabut). (2) HP host lama lepas
+     sepenuhnya dari turnamen lama (tidak turun jadi co-host; bisa diundang host baru). (3) HP host baru menyimpan
+     turnamen lama sebagai turnamen aktif (tahan offline) dan mendapat semua wewenang host (Undang/Cabut, Hentikan
+     live, buang turnamen); kode live sama, link penonton tetap; co-host yang HP-nya sudah punya turnamen aktif sendiri
+     tidak bisa ditunjuk. (4) Co-host lain tetap co-host di bawah host baru, link dan PIN tidak berubah.
+176. **Jawaban Q9–Q11 §19** (2026-12-10, host: "9. text tombol tetap, peringatan ada di dialog/keterangan; 10. ya;
+     11. ya"): (Q9) dialog "Mulai turnamen baru?" tidak mendapat tombol "Mulai tanpa menyerahkan": label tombol tetap
+     seperti sekarang, dan akibat tidak menunjuk host baru (co-host dicabut) ditulis di isi dialog/keterangan; memilih
+     host baru tetap opsional. (Q10) serah langsung saat itu, gagal setelah 20 detik tanpa ditunda. (Q11) turnamen
+     diakhiri yang belum Selesai di HP yang ditunjuk pindah ke slot terakhir, seperti Mulai turnamen di Beranda.
+     Usulan kecil PM U-CH21–U-CH25 ikut ditinjau host bersama hi-fi.
+177. **Hi-fi Co-host revisi 24a–24bd disetujui** (2026-12-10, host: "ya setuju"; artifact v118): dialog serah tanpa
+     pilihan otomatis (ketuk = tunjuk, ketuk lagi = lepas), tombol tetap "Hapus & mulai baru" dengan keterangan "Tanpa
+     host baru: turnamen dihapus, co-host dicabut."; untuk turnamen di slot terakhir labelnya "Mulai baru"; toast serah
+     ditolak app co-host "Co-host 1 tidak bisa menerima · belum diserahkan" (Q-4 spec); usulan PM U-CH21–U-CH25
+     disetujui sejauh tidak diganti 176; Beranda web HP host baru menyembunyikan "Pasang Match Addict di HP" selama
+     memegang turnamen hasil serah (iPhone: Layar Utama tidak berbagi simpanan); subjudul host terpotong di 24aq/24ar
+     dirapikan desainer.
+178. **Hasil review security + dba co-host** (2026-12-10, host: "setuju"): (1) sesi co-host per tab berumur **24 jam**
+     di relay; sesudahnya layar PIN lagi; (2) pemegang link yang sengaja salah PIN 5 kali mematikan link beserta sesi
+     co-host yang sedang dipakai: diterima sebagai risiko (host Undang lagi); (3) HP host baru yang memakai browser
+     dalam-app (mis. WhatsApp) mendapat tombol **"Buka di browser"** di toast "Sekarang host turnamen ini" (satu frame
+     baru); (4) subjudul HP host bertag co-host yang sudah diakhiri = "Americano 21 · diakhiri" (24aq/24ar). Perbaikan
+     teknis wajib dari security (#1–#3, #5–#6) dan dba (urutan tulis klaim, `claimUndo`, `canPromote`) masuk spec §22
+     tanpa keputusan host.
 ---
 
 ## 11. Jawaban User (Dasar Keputusan)
@@ -1190,6 +1273,9 @@ Pertanyaan terbuka:
     tidak diganti, Total Point tetap ada sebagai pilihan; ikut 3.9.0 (2026-11-20, §18)
 15. Group - Playoff fleksibel 2–4 grup, minimal 4 pasangan, wildcard di 3 grup, satu metode Playoff (Win % untuk Race
     to/Best of); batas pemain naik ke **32** di seluruh app supaya 4 grup × 4 bisa; rilis 3.10.0 (2026-11-23, §8.1, §16)
+16. Co-host: sampai **2 HP lain** ikut mengisi skor dan membuat round saat host ikut main, tanpa login, lewat link/QR;
+    internet wajib selama ada co-host; co-host boleh semua aksi selama turnamen, host saja yang mengundang/mencabut,
+    menghentikan live, dan membuang turnamen; link + PIN 4 angka; rilis 3.11.0 (2026-12-10, §19, keputusan 169–171)
 
 ---
 
@@ -1222,6 +1308,7 @@ Rencana rilis (keputusan 120, 2026-11-18):
 |-------|----------|-----|-----------------|
 | **3.9.0** | MINOR | Kosongkan skor / Hapus WO (§17.1–17.9), A-8, A-9, B-10, B-21 (17.10), tombol mati Buat bagan (17.11), P6 visual (C-7, C-18, C-15), P4 frame/catatan; **Point %** metode ketiga + default Americano + urutan Mexicano (§18, keputusan 122–126, task RP-n) | Perilaku baru yang kompatibel; tanpa kolom simpanan baru, `schemaVersion` tetap 2 (17.12, 18.9). Point % mengubah default Americano dan urutan Mexicano, tapi Total Point tetap bisa dipilih dan data lama terbaca apa adanya, sama seperti 3.3.0 mengganti default (MINOR) |
 | **3.10.0** | MINOR | **Batas 32 pemain di seluruh app** (8.1, keputusan 142); Group - Playoff fleksibel: 2–4 grup (4 grup tepat 32 pemain), minimal 4 pasangan per grup, babak awal otomatis, wildcard 3 grup, satu metode Playoff untuk Klasemen grup dan wildcard = Win % (Race to/Best of) / Point % (Americano) (§16, keputusan 135–138, 140–146); GU9 ubah format babak + juara 3 setelah jadwal dibuat (sheet 19f, keputusan 139); A-15 skala teks sampai 1,3 | Perilaku baru; data 3.8.x–3.9.x tetap terbaca dan diselesaikan dengan aturan lamanya (16.10); kolom baru opsional, `schemaVersion` tetap 2 (dba memastikan; naik → MAJOR, kembali ke host). Batas 32 = rentang lebih besar dengan bentuk data sama; simpanan ≤ 30 pemain tidak berubah (AC-B8) |
+| **3.11.0** | MINOR | **Co-host** (§19, keputusan 163–175): undang lewat link/QR + PIN 4 angka tanpa login, wewenang 19.2 (semua aksi selama turnamen kecuali undang/cabut, Hentikan live, membuang), mode bersama dengan relay sebagai sumber kebenaran + nomor versi, cabut / Cabut semua, maksimal 2 | Perilaku baru yang kompatibel; turnamen tanpa co-host sama dengan 3.10; simpanan turnamen tanpa kolom baru, sesi live mendapat isian opsional, `schemaVersion` tetap 2 (dba memastikan; naik → MAJOR, kembali ke host); relay tetap melayani app 3.10.x (19.8) |
 
 ---
 
@@ -3552,3 +3639,847 @@ designer 16-mexicano: Andi · Gita 12–9 Fajar · Eko, Budi · Indra 10–11 De
 - **Q3 (U-RP1, U-RP3–U-RP5).** Urutan tab Total Point · Point % · Win %, satuan "57% poin" di poster/caption, pemain belum
   main 0% di urutan Mexicano, dan Point % selalu tampil di Detail. Rekomendasi: setujui semuanya; bentuk final di frame
   designer.
+
+---
+
+## 19. Co-host — HP kedua ikut mengisi skor & membuat round (3.11.0)
+
+> **Diputuskan host 2026-12-10** (keputusan 163–171, §10), rilis **3.11.0 (MINOR)**. U-CH1–U-CH14 disetujui
+> (keputusan 167); U-CH4–U-CH6 dan U-CH9 **diganti keputusan 169** (wewenang co-host diperluas, Akhiri tidak mencabut).
+> Keputusan 170 (Hapus & mulai baru di HP co-host) dan 171 (PIN) ditambahkan di revisi 2026-12-10. Keputusan 174
+> menjawab Q5, Q6, Q8 (U-CH15, U-CH17, U-CH19 disetujui); keputusan 175 (**serah host**, 19.3a) menggantikan usulan Q7
+> lama "mulai turnamen baru mencabut co-host" (U-CH20). Aturan bertanda **U-CH21** dst. adalah **usulan PM, belum
+> keputusan** (19.11, pertanyaan Q9–Q11 di 19.12). Hi-fi 24a–24aj disetujui (keputusan 168) tapi dibuat sebelum
+> 169–175: teks UI baru di bab ini (layar PIN, "Link mati", toast data tidak sah, dialog serah, …) usulan, bentuk final
+> di hi-fi. Login, akun, dan fitur berbayar **tidak** dispesifikasikan di sini (keputusan 163).
+
+### 19.0 Situasi nyata
+
+- Kata host: "kadang kalau hanya 1 host dan host nya ikut main jadi harus menunggu host selesai main dulu untuk update
+  skor ataupun generate next round."
+- Contoh malam biasa: "Mabar Jumat PB Garuda", Padel, Mixed, 16 pemain, 4 court, Americano 21. Host **Andi** ikut main
+  di Court 1. Court 2–4 selesai lebih dulu; 12 pemain berdiri menunggu karena "Buat R4" baru bisa ditekan setelah Andi
+  selesai main, mengambil HP dari tas, dan mengisi tiga skor. Tiap round hilang 5–10 menit dari booking yang dibayar
+  per jam.
+- Di pinggir lapangan hampir selalu ada orang lain yang memegang HP: pengurus yang tidak main (**Rina**), atau pemain
+  yang matchnya sudah selesai (**Budi**). Mereka sudah bisa melihat skor lewat live score (5.11), tapi tidak bisa mengisinya.
+- Lapangan umumnya punya sinyal seluler, tapi tidak selalu stabil (indoor, basement). Co-host memakai HP siapa saja:
+  Android atau iPhone, sering tanpa app terpasang, jadi lewat browser seperti penonton live.
+- Host tetap pemilik turnamen (siapa yang boleh ikut mengubah, dan membuang turnamen), tapi yang terjadi di lapangan
+  saat host main juga ditangani co-host: pemain telat datang, court tambahan, jam booking diperpanjang, malam diakhiri
+  atau dilanjutkan (keputusan 169).
+- Link co-host bisa ikut terkirim ke tempat yang salah (diteruskan, tangkapan layar). Karena itu tiap undangan punya
+  PIN 4 angka yang disebut lisan di lapangan dan tidak ada di link (keputusan 171).
+- HP host hanya memegang satu turnamen aktif (5.10). Host yang ingin menyiapkan mabar berikutnya di HP-nya (malam itu
+  juga atau besok) tidak perlu mematikan turnamen lama yang masih dipakai co-host: ia menyerahkan peran host ke salah
+  satu co-host, dan HP co-host itu yang menyimpan turnamen lama (keputusan 175).
+
+### 19.1 Aturan inti
+
+- **C1. Peran.** **Host** = HP yang membuat turnamen, atau HP co-host yang menerima serah host (C14, keputusan 175);
+  hanya di HP ini turnamen tersimpan (5.10) dan hanya HP ini yang memegang token live (5.11). Satu turnamen selalu
+  punya tepat satu host. **Co-host** = HP yang membuka link co-host; paling banyak **2 co-host aktif** per turnamen
+  (keputusan 166). **Penonton** = link live biasa, tetap baca saja.
+- **C2. Undangan tanpa login** (keputusan 163). Host mengundang lewat link/QR berisi kode live + **token tulis milik
+  co-host itu sendiri** (beda dari token host dan dari token co-host lain). Token co-host tidak bisa menghentikan live,
+  mengundang, mencabut co-host lain, menghapus live, atau memulai serah host; satu-satunya yang bisa dilepasnya adalah
+  slotnya sendiri (keputusan 170), dan satu-satunya yang bisa diterimanya adalah serah host yang ditujukan ke slotnya
+  (C14). Membuka link + PIN benar = menerima; tidak ada langkah "Terima" (U-CH10).
+- **C2a. PIN** (keputusan 171). Tiap undangan punya **PIN 4 angka acak** (0000–9999), tampil besar di sheet undangan
+  host di bawah QR dan disebut lisan. PIN **tidak** ada di link, QR, maupun teks Bagikan link. Co-host mengisi PIN
+  sekali saat membuka link; selama tab itu terbuka (juga setelah dimuat ulang atau HP dikunci) tidak ditanya lagi. Tab
+  ditutup lalu link dibuka lagi → isi PIN lagi. Relay yang memeriksa PIN dan menghitung salah: **5 kali salah → link
+  itu mati** (tokennya tidak berlaku lagi, juga di tab yang sudah masuk); host Cabut lalu Undang lagi.
+- **C3. Mode bersama.** Sejak undangan pertama berhasil dibuat sampai **slot co-host terisi** tinggal 0, turnamen ada
+  dalam **mode bersama**. Slot terisi = undangan yang belum dicabut, belum dilepas co-host-nya (keputusan 170), dan
+  datanya belum dihapus relay; link yang mati karena PIN tetap mengisi slot sampai host mencabutnya (keputusan 171). Selama itu **salinan di relay = sumber kebenaran** (keputusan 165), juga bagi HP host: HP host di
+  saku atau berjalan di belakang tidak bisa jadi server.
+- **C4. Nomor versi.** Setiap perubahan dari HP mana pun (host juga) dikirim bersama **nomor versi data yang menjadi
+  dasarnya**. Relay menerima hanya kalau nomor itu sama dengan versi terbaru, lalu versi naik 1. Selain itu **ditolak**:
+  perubahan tidak berlaku, HP itu memuat data terbaru, dan pengguna mengulang aksinya (19.4 a). Tidak ada kirim ulang
+  otomatis.
+- **C5. Tersimpan = diterima relay.** Di mode bersama, aksi baru selesai setelah relay menerimanya; sampai itu tombol
+  aksi menunggu, dan layar tidak menampilkan perubahan yang kemudian ditarik lagi. Batas tunggu **10 detik** (U-CH13),
+  lewat itu = tidak tersimpan (19.4 b). Input Skor dan **setiap dialog/sheet yang mengubah turnamen** tetap terbuka
+  selama menunggu, tombol konfirmasinya "Menyimpan…" seperti 24s (keputusan 172, tanpa frame baru).
+- **C6. Internet wajib** di semua HP selama mode bersama (keputusan 165). Tanpa internet data terakhir tetap terlihat,
+  tapi aksi tidak tersimpan. Host bisa keluar dari mode bersama kapan saja, juga tanpa internet (C9).
+- **C7. Data terbaru.** HP di mode bersama mengambil data terbaru saat app/tab kembali terlihat dan berkala selama
+  terlihat; perubahan dari HP lain tampil di HP yang online paling lambat **10 detik** (U-CH13).
+- **C8. Salinan host.** HP host menyimpan setiap versi yang diterimanya ke simpanan lokal (auto-save seperti biasa),
+  jadi turnamen tetap utuh di HP host kalau co-host dicabut, relay hilang, atau app ditutup. HP co-host **tidak**
+  menyimpan turnamen itu ke simpanan turnamennya sendiri; turnamen milik co-host sendiri (kalau ada) tidak tersentuh,
+  sama seperti penonton (5.11). Satu-satunya pengecualian: HP co-host yang menerima serah host (C14) menjadi host dan
+  sejak itu menyimpan turnamen seperti HP host.
+- **C9. Mencabut.** Host mencabut satu co-host (butuh internet) atau **Cabut semua** (juga tanpa internet), lalu kembali
+  bekerja sendiri dan offline seperti 3.10 (keputusan 165). Turnamen dibuang di HP host → semua co-host dicabut
+  (keputusan 166); Mulai turnamen baru di HP host dengan co-host yang bisa ditunjuk = serah host, bukan membuang (C14).
+  **Diakhiri tidak mencabut** (keputusan 169, mengganti U-CH9): link hidup sampai dicabut host, turnamen dibuang,
+  co-host itu melepas slotnya sendiri (keputusan 170), atau relay menghapus data 3 hari setelah kiriman terakhir.
+  **Serah host tidak mencabut co-host lain** (keputusan 175).
+- **C10. Wewenang** per aksi: 19.2. Aksi di luar wewenang **tidak tampil** di HP co-host (bukan tampil mati), sama
+  seperti halaman penonton menyembunyikan aksinya.
+- **C11. Versi app.** HP co-host hanya bisa mengubah kalau `MAJOR.MINOR` app-nya sama dengan app yang terakhir menulis
+  data host (`appVersion`, 5.10); PATCH boleh beda. Beda → co-host baca saja (19.4 g, U-CH14).
+- **C12. Tidak ada aturan hitung baru.** Skor, WO, round, bagan, Klasemen, status, dan semua batas per mode (17.3, GU11,
+  §15) sama persis di HP host dan co-host; co-host hanya HP lain yang menjalankan aksi yang sama.
+- **C13. Data tidak sah** (keputusan 169). HP host memuat setiap versi dari relay kecuali yang: rusak (tidak lolos
+  decode ketat, 19.13), turnamen lain (id beda), ditulis app dengan `MAJOR.MINOR` beda dari HP host, atau `createdAt`
+  turnamennya berubah. Data seperti itu tidak dimuat dan tidak disimpan; HP host tetap pada versi sah terakhir,
+  **semua co-host dicabut**, toast **"Co-host dicabut · perubahan tidak sah"**, lalu salinan HP host menimpa relay
+  seperti Cabut semua (19.4 k). Isi perubahan yang sah tidak diperiksa: co-host boleh mengubah pemain, court, config,
+  dan status (19.2).
+- **C14. Serah host** (keputusan 175; alur 19.3a, keadaan khusus 19.4 o). Saat host memulai turnamen baru di HP-nya
+  sementara turnamen lama (berjalan, diakhiri, atau di slot terakhir) masih punya co-host, host menunjuk **satu**
+  co-host sebagai host baru. Hasilnya, sekaligus dan hanya kalau semuanya berhasil:
+  - HP host baru menyimpan turnamen lama sebagai **turnamen aktif** di simpanannya (tahan offline, C8) dan memegang
+    semua wewenang host: Undang/Cabut co-host, Hentikan live, membuang turnamen, Selesai di Bagikan, Lanjutkan dari
+    Beranda. Kode live sama; link penonton tidak berubah.
+  - HP host lama **lepas sepenuhnya**: turnamen lama hilang dari simpanannya (slot aktif maupun slot terakhir), token
+    hostnya tidak berlaku lagi, dan HP itu tidak turun jadi co-host. Host baru bisa mengundangnya sebagai co-host.
+  - Slot co-host yang dipakai host baru **kosong** (U-CH22); co-host lain tetap co-host dengan nomor, link, dan PIN
+    yang sama.
+  - Isi turnamen tidak berubah, jadi nomor versi data (C4) tidak naik karena serah.
+  Tanpa co-host yang bisa ditunjuk, atau HP host tanpa internet → seperti sebelum keputusan 175: co-host dicabut
+  (19.4 e, n). Serah yang gagal tidak mengubah apa pun: host lama tetap host (19.4 o).
+
+### 19.2 Wewenang per aksi
+
+"Dasar" = keputusan host, atau usulan PM yang belum disetujui (U-CH15 dst.). Sparing mengikuti mesinnya (Sparing
+Fixed = baris Fixed, Sparing Mixed = baris Mixed); skor klub ikut sebagai turunan. Ringkasnya (keputusan 169): co-host
+boleh **semua aksi selama turnamen**; hanya host yang mengundang/mencabut co-host, menghentikan live, dan membuang
+turnamen.
+
+| Aksi | Mode | Host | Co-host | Dasar |
+|------|------|:----:|:-------:|-------|
+| Isi skor, Perbarui skor, WO, ubah WO | semua | ya | ya | keputusan 164 |
+| Kosongkan skor / Hapus WO (batas 17.3 sama) | semua | ya | ya | U-CH1 (bagian dari "isi/ubah skor, WO") |
+| Dialog ganti pemenang gugur (GU11) dan pesan 21l | Group - Playoff | ya | ya | keputusan 164 (bagian dari ubah skor) |
+| Buat R(n+1) | Mixed, Mexicano | ya | ya | keputusan 164 |
+| Batalkan Rn (round tanpa skor, bukan R1) | Mixed, Mexicano | ya | ya | U-CH2 |
+| Tukar pemain (ikon di baris match, §15) | Mixed | ya | ya | U-CH3 |
+| Buat bagan, termasuk sheet juara + wildcard 3 grup dan memilih kandidat seri (keputusan 155) | Group - Playoff | ya | ya | keputusan 164 ("babak berikutnya yang sudah ada tombolnya") |
+| Format playoff (menu ⋯, GU9) | Group - Playoff | ya | ya | keputusan 169 (mengganti U-CH4) |
+| Tambah round + Atur pasangan (3.3a) | Fixed | ya | ya | keputusan 169 (mengganti U-CH5) |
+| Pemain (n) / Kelola pemain, Ubah pemain | Mixed, Fixed | ya | ya | keputusan 169 (mengganti bagian keputusan 164) |
+| Kelola court | Mixed, Mexicano | ya | ya | keputusan 169 (mengganti bagian keputusan 164) |
+| Tambah jam | Mixed, Mexicano | ya | ya | keputusan 169 (mengganti U-CH6) |
+| Akhiri turnamen | semua | ya | ya | keputusan 169 (tidak mencabut co-host) |
+| Lanjutkan turnamen (dari Jadwal; Beranda hanya di HP host) | Mixed, Mexicano | ya | ya | keputusan 169 (mengganti U-CH6) |
+| Hapus & mulai baru, Mulai turnamen yang menimpa | semua | ya: ada co-host yang bisa ditunjuk + online → serah host (19.3a); selain itu membuang turnamen + mencabut semua co-host | ya, sebagai **"Keluar & mulai baru"**: hanya memutus HP itu, turnamen host tidak tersentuh | keputusan 166 (host), 175 (serah), 170 + 174 (co-host, U-CH15) |
+| Serah host (menunjuk host baru) | semua | ya, hanya dari dialog Mulai turnamen baru | tidak (hanya menerima, C14) | keputusan 175 |
+| Selesai di Bagikan | semua | ya | tidak | U-CH16 (hanya memindahkan simpanan HP host ke slot terakhir; co-host tidak punya simpanan turnamen ini, C8) |
+| Undang / cabut co-host | semua | ya | tidak | keputusan 169 |
+| Live score: lihat link, Bagikan link | semua | ya | ya | U-CH7 |
+| Live score: Hentikan | semua | ya | tidak | keputusan 169 (U-CH11 tetap: mencabut semua co-host) |
+| Klasemen, Detail, Bagikan poster + caption (dibuat di HP itu) | semua | ya | ya | U-CH7 (baca saja, tidak mengubah turnamen) |
+| Cara kerja Mixed | Mixed | ya | ya | baca saja |
+
+- Fixed round-robin tidak punya tombol "Buat round": semua round sudah ada sejak jadwal dibuat. "Babak berikutnya"
+  Fixed di keputusan 164 dibaca sebagai **Buat bagan** Group - Playoff (babak playoff berikutnya terisi otomatis dari
+  skor, 16.6); round tambahan Fixed lewat Tambah round (keputusan 169).
+- Tiap aksi di atas di HP co-host memakai sheet/dialog yang sama dengan HP host, dengan C5 (menunggu relay) dan 19.4 a
+  (bentrok). Beranda HP co-host tidak menampilkan turnamen host (19.6), jadi Lanjutkan di HP co-host hanya lewat
+  Jadwal.
+- HP co-host tidak punya ‹ kembali ke Beranda host; keluar dari halaman co-host tanpa melepas slot sama dengan penonton
+  ("Buka Match Addict", 5.11): link + PIN bisa dibuka lagi. Melepas slot = Keluar & mulai baru (19.3 langkah 13).
+- Setelah serah host (C14), kolom "Host" berlaku untuk HP host baru, termasuk Beranda (Lanjutkan, riwayat) dan serah
+  berikutnya kalau host baru juga memulai turnamen baru.
+
+### 19.3 Alur: undang → buka link + PIN → aktif → cabut / lepas
+
+**Undang (HP host).**
+1. Menu ⋯ Jadwal → item **"Co-host"**, di semua mode selama turnamen belum diakhiri (U-CH8). Setelah diakhiri item
+   dan tag "n co-host" tetap ada selama slot terisi > 0, supaya host bisa mencabut; Undang co-host tidak tampil (U-CH17,
+   keputusan 174). Di HP co-host item ini tidak ada.
+2. Belum ada co-host → item Co-host langsung membuka dialog langkah 3 (pola Live score 12a → 12b). Sudah ada
+   co-host → sheet **Co-host** (usulan): satu baris per co-host aktif ("Co-host 1", "Co-host 2") dengan aksi **Cabut**, tombol
+   **Undang co-host**, dan aksi **Cabut semua** kalau ada co-host. Dua co-host aktif → "Undang co-host" mati (bentuk di
+   hi-fi).
+3. Undang co-host → dialog **"Undang co-host?"**. Isi kalau live belum menyala: "Live score ikut menyala. Siapa pun yang
+   punya link dan PIN co-host bisa mengubah turnamen ini." (usulan, menggantikan "…mengisi skor dan membuat round"
+   karena wewenang diperluas, keputusan 169). Kalau live sudah menyala: kalimat kedua saja. Tombol **Batal** /
+   **Undang**.
+4. Undang butuh internet. Gagal → toast "Tidak ada internet · co-host belum diundang"; relay menjawab 413 → "Data terlalu
+   besar · co-host belum diundang" (pola keputusan 157). Tidak ada yang berubah.
+5. Berhasil → sheet undangan **"Co-host 1"**: QR besar, di bawahnya **PIN 4 angka besar** (mis. "4831", keputusan
+   171; label usulan "PIN"), link, dan **Bagikan link** (share sheet; gagal → link disalin, pola 5.11). Teks yang
+   dibagikan hanya link, tanpa PIN. Sheet ini tidak bisa dibuka lagi setelah ditutup (keputusan 168), jadi PIN hanya
+   terlihat di sini; HP host tidak perlu menyimpannya. Mode bersama mulai di sini, bukan saat link dibuka, karena
+   pemegang token + PIN bisa menulis kapan saja. Nomor co-host = nomor terkecil yang kosong (19.7 G).
+
+**Buka link (HP co-host).**
+6. Scan QR atau ketuk link → browser membuka web Match Addict di **layar PIN** (usulan; bentuk di hi-fi): nama turnamen,
+   4 kotak angka, keypad angka. Tanpa pasang app, tanpa login, tanpa langkah terima. Angka ke-4 diketik → diperiksa
+   relay (butuh internet; selama memeriksa keypad tidak menerima ketukan).
+   - **Benar** → Jadwal turnamen host dengan tag **"Co-host"** di app bar (di tempat tag "Live" penonton) dan aksi
+     sesuai 19.2.
+   - **Salah, masih ada sisa** → kotak kosong lagi, teks **"PIN salah · sisa 3 kali"** (usulan; angka = sisa percobaan
+     link itu, dihitung relay dari semua HP).
+   - **Salah ke-5** → link mati (C2a): layar PIN diganti halaman penonton baca saja dengan toast **"PIN salah 5 kali ·
+     link mati"** (usulan).
+   - **Tanpa internet** → toast "Tidak ada internet", kotak tetap terisi, tidak dihitung salah; ketuk angka terakhir
+     lagi untuk memeriksa (usulan).
+   - Link yang sudah dicabut, dilepas, atau mati dibuka → langsung halaman penonton tanpa layar PIN, toast "Akses
+     co-host dicabut" (19.4 c) atau "PIN salah 5 kali · link mati". Data relay sudah dihapus → "Live tidak ditemukan"
+     (12n).
+7. HP dikunci atau tab dimuat ulang → tetap co-host tanpa PIN. Tab ditutup lalu link dibuka lagi → layar PIN lagi
+   (keputusan 171), selama link belum dicabut/dilepas/mati. PIN lupa → host Cabut lalu Undang lagi (link + PIN baru).
+
+**Aktif.**
+8. Semua HP melihat data yang sama (C7). Aksi berjalan seperti 3.10, hanya menunggu sampai relay menerima (C5).
+9. HP host menandai mode bersama di Jadwal dengan tag "1 co-host"/"2 co-host" di kiri ⋯ (keputusan 168; slot terisi,
+   termasuk link mati). Perubahan dari co-host
+   tidak memunculkan notifikasi; Jadwal, Klasemen, dan Beranda host sekadar ikut berubah.
+
+**Cabut (HP host).**
+10. Sheet Co-host → **Cabut** di baris → dialog **"Cabut Co-host 1?"** · "HP itu hanya bisa melihat." · **Batal** /
+    **Cabut** (bahaya). Butuh internet; gagal → toast "Tidak ada internet · co-host belum dicabut".
+11. **Cabut semua** → dialog **"Cabut semua co-host?"**; isi online: "HP lain hanya bisa melihat."; isi tanpa internet:
+    "Perubahan dari HP lain yang belum masuk ke HP ini tidak dipakai." Bisa tanpa internet (19.4 b).
+12. Link yang dicabut tidak berlaku lagi, juga kalau slotnya dipakai undangan baru.
+12a. Link yang mati karena PIN salah 5 kali tetap tampil di sheet Co-host sebagai baris **"Co-host 1 · Link mati"**
+    (usulan, U-CH18) dengan aksi Cabut yang sama; slotnya baru kosong setelah dicabut (keputusan 171).
+
+**Lepas (HP co-host, keputusan 170).**
+13. HP co-host: menu ⋯ → **"Keluar & mulai baru"** (U-CH15, keputusan 174) → dialog **"Keluar dari turnamen ini?"** ·
+    "Turnamen host tidak berubah." · **Batal** / **Keluar** (usulan). Butuh internet: relay melepas slot itu (token
+    tidak berlaku lagi), lalu tab membuka Beranda app biasa di HP itu untuk membuat turnamen sendiri; turnamen milik HP
+    itu (kalau ada) tampil seperti biasa. Gagal → toast "Tidak ada internet · belum keluar" (usulan), tetap co-host.
+14. HP host: tidak ada notifikasi; tag "2 co-host" jadi "1 co-host" paling lambat 10 detik dan baris itu hilang dari
+    sheet Co-host. Slot terakhir dilepas → tag hilang, HP host kembali ke mode sendiri (C3) dengan data terbaru.
+
+### 19.3a Alur serah host (keputusan 175)
+
+Berlaku saat HP host memulai turnamen baru dari Beranda ("Mulai turnamen …") sementara turnamen lama masih punya slot
+co-host terisi: turnamen lama berjalan, diakhiri tapi belum Selesai, atau sudah di slot terakhir (19.4 n). Teks UI di
+bawah usulan; bentuk final di hi-fi.
+
+**Dialog (HP host lama).**
+15. Mulai turnamen → dialog **"Mulai turnamen baru?"** (menggantikan dialog mulai baru yang ada, 5.1, untuk keadaan
+    ini; hi-fi 24aw–24az). Isi: nama turnamen lama, judul daftar **"Serahkan ke"**, satu baris pilihan per co-host
+    dengan nomornya seperti di sheet Co-host ("Co-host 1", "Co-host 2"). **Tidak ada baris yang terpilih otomatis**;
+    ketuk baris = tunjuk, ketuk lagi = lepas (keputusan 177). Tombol tetap **Batal** dan tombol mulai yang ada: **"Hapus
+    & mulai baru"** untuk turnamen berjalan/diakhiri, **"Mulai baru"** untuk turnamen di slot terakhir (tidak dihapus;
+    keputusan 177). Ada baris terpilih → tombol mulai menyerahkan; tidak ada → keterangan "Tanpa host baru: turnamen
+    dihapus, co-host dicabut." dan perilaku lama: turnamen berjalan dibuang (19.4 e) atau turnamen lama tetap di slot
+    terakhir HP host (19.4 n); semua co-host dicabut (keputusan 176).
+16. Baris yang **tidak bisa dipilih** tampil mati dengan faktanya (U-CH23): **"Ada turnamen aktif"** (HP itu sedang
+    menyimpan turnamen berjalan miliknya sendiri, keputusan 175), **"Versi app beda"** (C11). Co-host yang link-nya
+    mati (PIN) atau belum pernah masuk dengan PIN tidak ditampilkan, karena tidak ada HP yang bisa menerima. Tidak ada
+    baris yang bisa dipilih, atau HP host tanpa internet (tag Offline, atau relay tidak terjangkau saat dialog dibuka)
+    → dialog mulai baru yang lama dengan baris "Co-host ikut dicabut." (keputusan 175: "seperti sebelumnya").
+17. Tombol mulai dengan baris terpilih → tombol jadi **"Menyerahkan…"**, dialog tetap terbuka (pola keputusan 172), tanpa Batal. Batas tunggu
+    **20 detik** (U-CH24): dua kali pengecekan C7, supaya HP yang ditunjuk sempat melihatnya.
+18. **Berhasil** → turnamen lama hilang dari Beranda HP host lama, alur Mulai turnamen berlanjut ke layar Pemain
+    turnamen baru (seperti biasa, live mati), toast **"Diserahkan ke Co-host 1"**. HP host lama tidak lagi punya tag,
+    sheet Co-host, atau sheet Live turnamen lama. Ingin melihat turnamen lama: link penonton, atau minta diundang host
+    baru sebagai co-host.
+19. **Gagal** (HP itu tidak membalas dalam 20 detik, ternyata punya turnamen aktif, internet putus) → tidak ada yang
+    berubah: host lama tetap host, dialog tetap terbuka dengan pilihan yang sama, toast sesuai penyebab (19.4 o).
+
+**HP yang ditunjuk (host baru).**
+20. Pada pengecekan berikutnya (≤ 10 detik, C7) HP itu menerima serah **tanpa langkah terima** (keputusan 175: host
+    lama yang menunjuk), menyimpan turnamen ke simpanannya, lalu relay memindahkan token host. Tag "Co-host" di app bar
+    hilang; Jadwal tampil persis seperti HP host: menu ⋯ dengan item Co-host dan Live score, tag "1 co-host" kalau
+    masih ada co-host lain. Toast **"Sekarang host turnamen ini"**. Input Skor atau sheet yang sedang terbuka tetap
+    terbuka; isiannya disimpan sebagai host (mode bersama tetap, C3, kalau masih ada co-host lain).
+21. Tab ditutup atau HP dimatikan → turnamen tetap di HP itu: membuka web Match Addict (alamat biasa, tanpa link
+    co-host) → Beranda dengan turnamen itu sebagai turnamen berjalan ("Lanjutkan") atau turnamen terakhir, persis seperti
+    HP host; tanpa internet tetap bisa dibuka. Link co-host lama dibuka di HP itu → membuka Jadwal turnamen yang
+    tersimpan di HP itu, tanpa layar PIN (U-CH25).
+22. Host baru memakai web di browser tempat link co-host dibuka (co-host selalu lewat browser, 19.10). Simpanannya
+    milik browser itu: app Match Addict Android/iOS yang terpasang di HP yang sama tidak melihatnya (19.4 o, 19.13).
+
+**Co-host lain dan penonton.**
+23. Co-host lain: tidak ada toast dan tidak ada yang berubah; nomor, link, PIN, dan sesi tab tetap. Penonton: tidak ada
+    yang berubah (kode live sama).
+24. Host baru bisa menyerahkan lagi dengan cara yang sama kalau ia memulai turnamen baru di HP itu.
+
+### 19.4 Keadaan khusus (yang dilihat host dan co-host)
+
+**a. Bentrok versi (perubahan ditolak, C4).** HP yang ditolak memuat data terbaru dulu, lalu:
+- *Input Skor / sheet WO / Kosongkan / Hapus WO:* kalau match itu di data terbaru **masih sama** seperti saat dibuka
+  (status, skor, WO), layar tetap terbuka dengan angka/pilihan yang diketik dan toast **"Data diperbarui · simpan
+  lagi"**; satu ketukan lagi menyimpan. Kalau match itu **sudah berubah** di HP lain, atau hilang (round dibatalkan),
+  layar tertutup ke Jadwal dan toast **"Court 2 sudah diubah di HP lain"** (match playoff memakai kodenya: "SF1 sudah
+  diubah di HP lain").
+- *Buat R(n+1):* kalau round itu sudah ada → toast **"R4 sudah dibuat di HP lain"** dan Jadwal pindah ke R4. Selain itu
+  tombol mengikuti data baru (bisa jadi "Buat R4 · tunggu 1 match") dan toast "Data diperbarui · ulangi".
+- *Aksi lain (Batalkan Rn, tukar pemain, Buat bagan, Kelola pemain, Kelola court, Tambah jam, Tambah round, Format
+  playoff, Akhiri, Lanjutkan, …):* selama menunggu relay sheet/dialog tetap terbuka dengan "Menyimpan…" (keputusan
+  172); ditolak → sheet/dialog tertutup, toast "Data diperbarui · ulangi". Sejak keputusan 169 aksi ini bisa datang dari
+  HP mana pun, jadi berlaku juga di HP host.
+- Bentrok bisa terjadi walaupun dua HP mengubah match berbeda, karena yang dibandingkan versi seluruh turnamen; karena
+  itu ulangnya dibuat satu ketukan untuk Input Skor (19.7 C).
+
+**b. Tanpa internet.**
+- HP mana pun: setelah dua kali gagal mengambil data, tag **"Offline · 19.48"** (jam data terakhir; pola penonton
+  B-17). Data terakhir tetap terlihat. Aksi → menunggu sampai 10 detik → toast **"Tidak ada internet · belum
+  tersimpan"**, layar tetap terbuka dengan isian (Input Skor tidak tertutup). Online lagi → aksi dikirim lagi hanya
+  kalau pengguna mengetuk lagi; dasar versinya kemungkinan basi → aturan a.
+- HP host tanpa internet tidak bisa mengubah turnamen selama mode bersama. Jalan keluarnya **Cabut semua** (19.3
+  langkah 11): HP host langsung kembali ke mode sendiri dan offline; salinan HP host jadi sumber kebenaran lagi. Saat
+  HP host online kembali, token co-host dicabut di relay dan salinan HP host menimpa salinan relay (live berlanjut
+  dengan kode sama). Perubahan co-host sesudah versi terakhir yang diterima HP host hilang (19.7 F); itulah isi dialog.
+
+**c. Token dicabut (HP co-host).** Pada pengambilan data atau aksi berikutnya, HP co-host jadi **baca saja** seperti
+penonton, toast **"Akses co-host dicabut"**. Input Skor/sheet yang terbuka tertutup ke Jadwal; isian yang belum diterima
+relay hilang. Link lama yang dibuka lagi → halaman penonton baca saja dengan teks yang sama, tanpa layar PIN. Sama
+untuk pencabutan karena data tidak sah (k).
+
+**d. Turnamen diakhiri — dari HP host atau co-host (keputusan 169).** "Akhiri" adalah perubahan berversi biasa (bisa
+bentrok, aturan a) dan **tidak** mencabut co-host. Semua HP melihat turnamen diakhiri (Klasemen jadi tombol utama, match
+Belum jadi Tidak dimainkan); HP co-host tetap bertag "Co-host" dan punya aksi yang sama dengan HP host setelah diakhiri,
+termasuk **Lanjutkan turnamen** dari Jadwal (Mixed/Mexicano). Dilanjutkan dari HP mana pun → tetap mode bersama dengan
+co-host yang sama, tanpa undang ulang. Di HP host item Co-host dan tag tetap ada selama slot terisi, Undang co-host
+tidak tampil (U-CH17, keputusan 174). Link tetap hidup sampai dicabut, dibuang, dilepas, atau 3 hari setelah kiriman
+terakhir (C9).
+
+**e. Turnamen dibuang di HP host** ("Hapus & mulai baru", atau Mulai turnamen yang menimpa turnamen berjalan; keputusan
+166). Sejak keputusan 175 ini hanya terjadi kalau tidak ada co-host yang bisa ditunjuk, HP host tanpa internet, atau
+host mulai tanpa menunjuk host baru (keputusan 176; 19.3a langkah 15–16); selain itu Mulai turnamen = serah host (C14) dan turnamen
+tidak dibuang. Dialog mulai baru yang sudah ada mendapat baris "Co-host ikut dicabut." (usulan). Live dihapus seperti
+sekarang (5.11), jadi HP co-host dan penonton melihat **"Live tidak ditemukan"** (404 yang sudah ada). HP host tanpa
+internet: pencabutan dan penghapusan terjadi saat HP host online lagi; sebelum itu co-host masih bisa menulis ke salinan
+relay yang tidak akan dimuat siapa pun (diterima; salinan relay hilang sendiri 3 hari setelah perubahan terakhir).
+
+**f. Host menghentikan live** (Sheet Live score → Hentikan). Co-host menumpang live (19.5), jadi Hentikan juga mencabut
+semua co-host; dialog Hentikan mendapat baris "Co-host ikut dicabut." (U-CH11). Tetap butuh internet seperti sekarang.
+
+**g. Versi app berbeda (C11).** Contoh: HP host v3.11.0, web sudah v3.12.0. HP co-host → baca saja, tag "Co-host"
+diganti fakta **"Versi app beda · v3.12.0 · host v3.11.0"** (usulan). PATCH beda (v3.11.1 vs v3.11.0) → tetap bisa
+mengubah. HP host dengan app < 3.11.0 tidak punya item Co-host, jadi tidak ada co-host.
+
+**h. Data terlalu besar (relay 413).** Di mode bersama, perubahan yang membuat data > 256 KB ditolak: toast **"Data terlalu
+besar · belum tersimpan"** (pola keputusan 157), tanpa coba ulang (keputusan 156). Jalan keluar host: Cabut semua →
+mode sendiri offline. Jarang: komentar relay mencatat 30 pemain dengan puluhan round ±50 KB.
+
+**i. App host ditutup / HP host mati.** Co-host tetap jalan, karena relay sumber kebenaran. Host membuka app lagi →
+Beranda "Lanjutkan" → Jadwal memuat data terbaru dari relay dulu; tanpa internet → salinan lokal terakhir (C8) + tag
+Offline, aksi tertahan (b).
+
+**j. Jam HP berbeda.** Sisa booking dan "Waktu habis" (3.4) dihitung dari jam HP masing-masing, jadi dua HP dengan jam
+selisih satu menit bisa berbeda satu menit di hitung mundur. Diterima untuk 3.11.0; tech lead memastikan jam mulai court
+yang dicatat saat Buat round, Tambah jam, Kelola court, dan Lanjutkan tidak membuat hitungan HP lain melompat (19.13).
+
+**k. Data tidak sah (HP host, C13, keputusan 169).** HP host mengambil versi yang rusak, berisi turnamen lain, ditulis
+app `MAJOR.MINOR` lain, atau dengan `createdAt` berubah → versi itu tidak dimuat, HP host tetap pada versi sah terakhir,
+**semua co-host dicabut** (semua, bukan hanya penulisnya; keputusan 169), toast
+**"Co-host dicabut · perubahan tidak sah"**, salinan HP host menimpa relay, live berlanjut dengan kode sama, HP host
+kembali ke mode sendiri. HP co-host: aturan c. Perubahan sah yang masuk sesudah versi sah terakhir dan sebelum versi
+tidak sah ikut hilang (sama dengan 19F). Hanya mungkin lewat bug atau link + PIN yang disalahgunakan; app co-host
+yang benar tidak pernah menulis data seperti itu (C11).
+
+**l. PIN (HP co-host, keputusan 171).** Salah → sisa percobaan terlihat (19.3 langkah 6). Kelima kalinya salah,
+dihitung dari semua HP yang membuka link itu sejak diundang; PIN benar tidak mereset hitungan (U-CH19, keputusan 174)
+→ link mati: HP yang sedang di layar PIN jadi
+halaman penonton; HP yang sudah masuk dengan link itu jadi baca saja pada pengambilan berikutnya, toast "PIN salah 5
+kali · link mati" (usulan), seperti aturan c. HP host: baris "Co-host 1 · Link mati" (19.3 langkah 12a), slot tetap
+terisi sampai Cabut. Co-host lain tidak terpengaruh.
+
+**m. Co-host melepas diri ("Keluar & mulai baru" di HP co-host, keputusan 170 + 174).** 19.3 langkah 13–14. Isian yang belum
+diterima relay di HP itu hilang; perubahan yang sudah diterima relay tetap berlaku di turnamen host.
+
+**n. Selesai di Bagikan, lalu turnamen baru di HP host (U-CH20 bagian pertama; bagian kedua diganti keputusan 175).**
+"Selesai" tidak membuang turnamen, jadi tidak mencabut co-host (C9): turnamen pindah ke slot terakhir HP host dan tetap
+mode bersama; HP host terus menyimpan versi yang diterima ke slot itu. Co-host melanjutkannya dari Jadwal → di HP host
+hasilnya sama dengan Lanjutkan dari Beranda (turnamen kembali aktif). **Mulai turnamen baru** di HP host selama
+turnamen terakhir masih punya co-host = **serah host** (19.3a): dialog "Mulai turnamen baru?" juga tampil di keadaan
+ini, padahal tanpa co-host Mulai turnamen dari slot terakhir tidak berdialog (5.1). Setelah serah, slot terakhir HP host
+lama kosong (turnamen lama ada di HP host baru, C14). Tanpa co-host yang bisa ditunjuk, tanpa internet, atau "Mulai
+tanpa menyerahkan" → semua co-host dicabut dan turnamen lama tetap di slot terakhir HP host dalam mode sendiri (live
+tetap, 5.11). Alasan tetap: HP host hanya mengikuti satu turnamen bersama, dan turnamen lama yang dilanjutkan dari HP
+lain tidak boleh merebut slot aktif turnamen baru.
+
+**o. Serah host (keputusan 175, 19.3a).**
+- *HP yang ditunjuk tidak terhubung* (tab ditutup, HP dikunci sehingga tab tidak terlihat, tanpa internet): tidak ada
+  yang membalas dalam 20 detik → toast **"Co-host 1 tidak terhubung · belum diserahkan"** di HP host lama; tidak ada yang
+  berubah. Serah **tidak** ditunda sampai HP itu online (U-CH24, pertanyaan Q10): turnamen yang menunggu HP yang mungkin
+  tidak kembali berarti tidak ada host yang bisa mencabut atau membuangnya. Host lama meminta orang itu membuka tab lagi
+  lalu Serahkan lagi, memilih co-host lain, atau mulai tanpa menunjuk host baru (keputusan 176).
+- *HP yang ditunjuk ternyata punya turnamen aktif* (dibuat setelah dialog dibuka, mis. lewat "Buka Match Addict"):
+  HP itu menolak, toast **"Co-host 1 punya turnamen aktif · belum diserahkan"** di HP host lama; tidak ada yang berubah.
+  Turnamen milik HP itu tidak tersentuh. Turnamen **diakhiri** milik HP itu yang belum Selesai bukan turnamen aktif
+  (5.1): pindah ke slot terakhir seperti saat Mulai turnamen, menggantikan turnamen terakhirnya (U-CH23, pertanyaan
+  Q11).
+- *HP host lama kehilangan internet saat "Menyerahkan…"*: lewat 20 detik → toast "Tidak ada internet · belum
+  diserahkan"; HP host lama tetap host. Kalau ternyata relay sudah memindahkan token sebelum internet putus, HP host
+  lama mengetahuinya saat online lagi: turnamen lama dilepas dari simpanannya dan toast "Diserahkan ke Co-host 1"
+  (tidak pernah dua host; tech lead, 19.13).
+- *Co-host lain mengubah turnamen selama "Menyerahkan…"*: diterima seperti biasa (C4); host baru menyimpan versi
+  terbaru, bukan versi saat dialog dibuka.
+- *Co-host yang ditunjuk sedang mengisi Input Skor*: tetap terbuka; simpan sesudah serah berlaku sebagai host (aturan a
+  tetap).
+- *Host baru di iPhone*: turnamen tersimpan di Safari tempat link dibuka. Ikon "Tambah ke Layar Utama" di iPhone punya
+  simpanan sendiri, jadi turnamen itu tidak ada di sana; host baru melanjutkan dari Safari (19.13). Di Android, Chrome
+  dan web yang dipasang dari Chrome memakai simpanan yang sama. App Match Addict Android/iOS terpasang tidak melihatnya.
+- *Penonton dan co-host lain*: tidak melihat perubahan apa pun (19.3a langkah 23). Serah tidak menaikkan nomor versi.
+- *Host lama ingin kembali*: tidak ada "batalkan serah" (19.10); host baru bisa mengundangnya sebagai co-host, atau
+  menyerahkannya kembali kalau host baru sendiri memulai turnamen baru dan HP host lama sedang tidak punya turnamen
+  aktif.
+
+### 19.5 Hubungan dengan live score
+
+- **Co-host menumpang live** (U-CH12): kode live yang sama, satu salinan di relay. Mengundang co-host menyalakan live
+  kalau belum menyala (dialog 19.3 langkah 3 menyebutnya, karena alasan dialog "Mulai live score?" sama: nama pemain
+  bisa dilihat yang punya link). Alasan: satu salinan = satu sumber kebenaran; penonton langsung melihat skor yang
+  diisi co-host tanpa menunggu HP host mengirim ulang; tidak perlu relay atau kode kedua.
+- **Link penonton tidak berubah** (`#/live/KODE`, baca saja, tanpa PIN) dan tidak pernah memberi hak tulis. **Link
+  co-host berbeda** karena berisi token co-host (bentuknya ditentukan tech lead + security) dan butuh PIN (keputusan
+  171). Membagikan link live ke grup WhatsApp tetap aman; link co-host diberikan langsung (QR) ke orang yang dipercaya,
+  PIN-nya disebut lisan.
+- Penonton tidak membedakan perubahan dari host atau co-host. Pengecekan penonton tetap tiap 10 detik (5.11).
+- Sheet Live score host tetap menulis "Terkirim 19.53"; di mode bersama jam itu = perubahan terakhir yang diterima relay
+  dari HP mana pun. "Menunggu internet" tidak dipakai di mode bersama (aturan 19.4 b berlaku).
+- Hentikan live = cabut semua co-host (19.4 f), hanya dari HP host (keputusan 169). Turnamen yang diakhiri: live dan
+  co-host tetap ada (keputusan 169, mengganti U-CH9) sampai 3 hari setelah kiriman terakhir; saat relay menghapus
+  datanya, link co-host ikut mati dan HP co-host melihat "Live tidak ditemukan".
+- **Serah host** (keputusan 175) memindahkan token host live ke HP host baru tanpa mengganti kode: link penonton, link
+  co-host lain, dan umur 3 hari (dihitung dari kiriman terakhir, bukan dari serah) tetap. Sheet Live score dan Hentikan
+  sejak itu hanya ada di HP host baru.
+
+### 19.6 Interaksi dengan fitur yang ada
+
+| Fitur | Di mode bersama |
+|-------|-----------------|
+| Auto-save & resume (5.10) | HP host menyimpan setiap versi yang diterima (C8); resume memuat relay dulu (19.4 i). HP co-host tidak menyimpan turnamen. |
+| Akhiri, Lanjutkan turnamen (Mixed, Mexicano) | Host atau co-host (keputusan 169); co-host tetap, tanpa undang ulang (19.4 d). Lanjutkan di HP co-host dari Jadwal. |
+| Selesai di Bagikan | Hanya host (U-CH16); tidak mencabut co-host, 19.4 n. |
+| Hapus & mulai baru / Mulai turnamen | HP host: serah host kalau ada co-host yang bisa ditunjuk dan online (C14, 19.3a); selain itu 19.4 e (dan n untuk turnamen di slot terakhir). HP co-host: "Keluar & mulai baru" melepas slotnya sendiri, 19.4 m (keputusan 170, 174). |
+| Beranda HP host baru (setelah serah) | Turnamen lama tampil seperti di HP host: berjalan → banner "Lanjutkan"; diakhiri → turnamen terakhir. Selesai di Bagikan dan riwayat berlaku seperti 5.1 / 5.9 (C14). |
+| Batas relay 256 KB, 413 (keputusan 156–157) | 19.4 h; undang gagal → toast 19.3 langkah 4. |
+| Umur relay 3 hari | Salinan relay terhapus 3 hari setelah perubahan terakhir seperti sekarang; link co-host ikut mati (keputusan 169). HP host masih punya salinan (C8) dan kembali ke mode sendiri saat relay menjawab data tidak ada. |
+| Kosongkan skor / Hapus WO (§17) | Co-host juga, batas 17.3 sama (U-CH1). |
+| Group - Playoff (§16) | Co-host mengisi grup dan playoff, Buat bagan, dialog GU11, dan Format playoff (keputusan 169). Mutasi gugur tetap `flipCheck` → `resolve` di HP yang mengubah. |
+| Fixed: Tambah round + Atur pasangan (3.3a) | Co-host juga (keputusan 169); sheet dan aturan sama. |
+| Kelola court, Tambah jam (Mixed, Mexicano) | Co-host juga (keputusan 169); jam court dihitung seperti di HP host (19.4 j). |
+| Mexicano (§14) | Buat R(n+1) di HP mana pun selalu memakai Klasemen versi terbaru, karena perubahan dari versi basi ditolak (C4). |
+| Tukar pemain (§15) | Co-host juga (U-CH3); aturan T sama. |
+| Kelola pemain, pemain telat Mixed (3.4), Ubah pemain Fixed | Co-host juga (keputusan 169); aturan pemain telat (jeda k round) sama. |
+| Penonton (5.11) | Tidak berubah. |
+| Beranda HP co-host | Tidak menampilkan turnamen host; "Buka Match Addict" meninggalkan halaman co-host tanpa melepas slot (link + PIN bisa dibuka lagi); Keluar & mulai baru melepas slot lalu membuka Beranda (19.4 m). |
+| Turnamen tanpa co-host | Persis seperti 3.10: offline-first, live opsional, tanpa nomor versi yang terlihat. |
+
+### 19.7 Contoh
+
+Data bersama 19A–19Q (kecuali 19I): "Mabar Jumat PB Garuda", Padel, Mixed, 16 pemain, Court 1–4, booking
+19.00–22.00, Americano 21. Host **Andi**, live sudah menyala sejak 19.00 dengan kode **K7M2QX**. Co-host 1 **Rina**
+(pengurus, tidak main, PIN **4831**), co-host 2 **Budi** (pemain, PIN **7205**). "v41" = versi data di relay. Tiap contoh
+berdiri sendiri dari data bersama kecuali disebut lain; nomor versi menunjukkan urutan di dalam contoh itu.
+
+**19A — alur normal.** 19.30, data v40, R3 berjalan; Andi main di Court 1 (Andi · Eko vs Budi · Fajar). Andi: ⋯ →
+Co-host → Undang co-host → Undang → sheet "Co-host 1": QR + PIN 4831; Andi menyebut "empat delapan tiga satu". Rina
+scan → layar PIN → 4831 → Jadwal R3 dengan tag Co-host.
+- 19.48 Court 2 selesai, Rina isi 12–9 → v41. 19.50 Court 3 11–10 → v42. 19.51 Court 4 13–8 → v43.
+- 19.55 Court 1 selesai; Rina isi Andi · Eko 14–7 → v44; "Buat R4" aktif → Rina Buat R4 → v45.
+- 19.56 Andi mengambil HP: Jadwal R4 (v45) tanpa Andi menyentuh apa pun; penonton juga melihat R4.
+- Tanpa co-host, R4 baru dibuat setelah Andi selesai main dan mengisi empat skor (19.0).
+
+**19B — bentrok, match sama.** v47; R4 Court 2 Citra · Gita vs Dewi · Hadi. Rina simpan 12–9 → v48. Andi (datanya
+masih v47) simpan 11–10 → **ditolak**; HP Andi memuat v48; Court 2 sudah Selesai 12–9 → Input Skor tertutup, toast "Court
+2 sudah diubah di HP lain". Kalau Andi yakin 11–10, ia buka Court 2 → Perbarui skor → v49.
+
+**19C — bentrok, match berbeda.** v49. Andi mengetik Court 3 13–8; sementara itu Budi menyimpan Court 4 10–11 → v50.
+Andi simpan (dasar v49) → **ditolak**; data v50 dimuat; Court 3 masih Belum → Input Skor tetap terbuka dengan 13–8,
+toast "Data diperbarui · simpan lagi" → Andi ketuk Simpan skor → v51.
+
+**19D — Buat round bersamaan.** v52, R4 lengkap. Rina dan Budi sama-sama mengetuk "Buat R5". Rina diterima → v53 (R5).
+Budi ditolak → v53 dimuat → toast "R5 sudah dibuat di HP lain", Jadwal Budi pindah ke R5. Hanya ada satu R5.
+
+**19E — co-host tanpa internet.** v55. 20.10 sinyal Rina hilang; Rina mengetik R5 Court 1 12–9 → Simpan → 10 detik →
+toast "Tidak ada internet · belum tersimpan", Input Skor tetap terbuka; tag "Offline · 20.09". 20.11 Budi menyimpan R5
+Court 1 12–9 → v56. 20.12 Rina online, ketuk Simpan lagi (dasar v55) → ditolak → v56 dimuat → Court 1 sudah berubah →
+tertutup, toast "Court 1 sudah diubah di HP lain".
+
+**19F — host tanpa internet, Cabut semua.** v60, R6. 20.30 internet Andi hilang; tag Offline; Andi tidak bisa
+menyimpan. Andi: ⋯ → Co-host → Cabut semua → "Perubahan dari HP lain yang belum masuk ke HP ini tidak dipakai." → Cabut.
+HP Andi kembali mode sendiri; Andi mengisi R6 Court 2 13–8 (tersimpan lokal, live "Menunggu internet"). 20.35 Rina
+(masih online, tokennya belum dicabut di relay) menyimpan R6 Court 3 → relay v61. 20.40 Andi online: token Rina dan
+Budi dicabut, salinan Andi (Court 2 terisi, Court 3 Belum) menimpa relay → v62. HP Rina dan Budi: "Akses co-host
+dicabut", R6 Court 3 kembali Belum; penonton melihat yang sama.
+
+**19G — batas 2 dan slot.** Rina = Co-host 1, Budi = Co-host 2 → "Undang co-host" mati. Sebelum 19F, Andi Cabut Co-host 2 →
+HP Budi baca saja. Andi Undang lagi → "Co-host 2" dengan link baru dan PIN baru **0592** untuk **Gita**. Link lama Budi
+tetap baca saja, juga kalau PIN 7205 diketik. Kalau yang dicabut Co-host 1, undangan berikutnya jadi "Co-host 1" lagi.
+
+**19H — diakhiri dan dilanjutkan oleh co-host (keputusan 169).** 21.55, R9 berjalan, Andi masih main di Court 1.
+Booking hampir habis; Rina: ⋯ → Akhiri turnamen → v70; match Belum di R9 jadi Tidak dimainkan. HP Andi dan Budi:
+turnamen diakhiri, tanpa toast; HP Rina dan Budi tetap bertag "Co-host"; di HP Andi tag "2 co-host" tetap, sheet
+Co-host tanpa "Undang co-host" (U-CH17). 22.00 pengelola lapangan memberi Court 1–2 satu jam lagi: Budi Jadwal →
+Lanjutkan turnamen → +1 jam Court 1 dan Court 2 → v71, tanpa undang ulang; Rina dan Budi tetap co-host dengan link dan
+PIN yang sama. 23.05 Rina Akhiri lagi → v84 (kiriman terakhir); Andi Bagikan → Selesai. Tanpa Cabut, link Rina dan
+Budi hidup sampai relay menghapus data **Senin 23.05** (3 hari setelah kiriman terakhir); sesudah itu "Live tidak
+ditemukan".
+
+**19I — Group - Playoff.** Fixed, Group - Playoff 2 grup (data 16A), Andi main di grup A. Rina mengisi skor grup
+terakhir → "Buat bagan" aktif → Rina Buat bagan → dialog kunci yang sama → bagan terisi; Rina lalu mengisi SF1 dan
+Final, termasuk dialog GU11 kalau mengganti pemenang SF1. Menu ⋯ Rina juga punya Format playoff (keputusan 169) dengan
+batas GU9 yang sama. 3 grup: sheet juara + wildcard terbuka di HP Rina dan Rina memilih kandidat seri (keputusan 155).
+
+**19J — versi app beda.** Andi memakai app v3.11.0; 20.00 web Match Addict naik ke v3.12.0; Rina memuat ulang tab → HP
+Rina baca saja, "Versi app beda · v3.12.0 · host v3.11.0". Kalau web hanya naik ke v3.11.1 → Rina tetap bisa mengubah.
+
+**19K — PIN (keputusan 171).** Andi mengundang Co-host 1 (PIN 4831). Rina scan → layar PIN → mengetik 4381 → "PIN salah ·
+sisa 4 kali" → 4831 → Jadwal. 20.15 Rina menutup tab; 20.20 membuka link lagi → layar PIN lagi → 4831 → masuk (hitungan
+salah tetap 1, U-CH19). Tangkapan layar link Rina terkirim ke grup lain; orang di sana mencoba 1111 ("sisa 3 kali"),
+1234 ("sisa 2 kali"), 0000 ("sisa 1 kali"), 2580 → salah ke-5 → link mati: layar orang itu jadi halaman penonton,
+"PIN salah 5 kali · link mati"; HP Rina baca saja paling lambat 10 detik dengan toast yang sama; Budi tetap bisa
+mengubah. Sheet Co-host Andi: "Co-host 1 · Link mati". Andi Cabut → Undang → "Co-host 1" dengan link baru + PIN
+**3916** → Rina scan → 3916 → co-host lagi. Link lama + 4831 → halaman penonton.
+
+**19L — co-host mengubah pemain, court, dan jam (keputusan 169).** v57, R6 berjalan, Andi main. 20.20 **Hana** datang
+telat: Rina Jadwal → Pemain (16) → Kelola pemain → tambah Hana → v58, Pemain (17) di semua HP. 20.25 pengelola memberi
+Court 4 satu jam lagi: Budi Tambah jam → Court 4 +1 jam → v59. 20.40 Rina Buat R7 → v60: Hana diprioritaskan sesuai
+aturan pemain telat Mixed yang sama dengan HP host (2.7.0). HP Andi memuat v60 tanpa aksi; hasilnya sama persis dengan
+kalau Andi sendiri yang melakukan ketiga aksi itu.
+
+**19M — co-host keluar untuk turnamennya sendiri (keputusan 170).** v75, R8. 22.10 Budi pulang dan ingin menyiapkan
+"Mabar Minggu" di HP-nya: ⋯ → Keluar & mulai baru → "Keluar dari turnamen ini?" → Keluar → relay melepas slot 2 → tab
+Budi membuka Beranda Match Addict. HP Andi: tag "2 co-host" jadi "1 co-host" paling lambat 10 detik, tanpa toast; data
+turnamen tetap v75. Rina tetap co-host. Link Budi + 7205 dibuka lagi → halaman penonton, "Akses co-host dicabut". Andi
+bisa mengundang "Co-host 2" baru. Kalau Rina juga keluar → tag hilang, HP Andi kembali ke mode sendiri.
+
+**19N — data tidak sah (C13).** v80. Relay menerima v81 lewat token Rina berisi turnamen dengan `createdAt` berbeda
+(hanya mungkin lewat bug atau link + PIN yang disalahgunakan). HP Andi mengambil v81 → menolak: tetap v80, toast
+"Co-host dicabut · perubahan tidak sah", Rina dan Budi dicabut, salinan Andi menimpa relay → v82 berisi data v80. HP
+Rina dan Budi: "Akses co-host dicabut"; penonton melihat data v80 lagi. Sama kalau v81 berisi id turnamen lain, ditulis
+app v3.12.0 sementara Andi v3.11.0, atau rusak. Kalau v81 sah tapi mengeluarkan 3 pemain, HP Andi memuatnya seperti
+biasa (keputusan 169).
+
+**19O — serah host (keputusan 175).** Jumat 23.05 turnamen diakhiri, data **v84** (kiriman terakhir); Andi Bagikan →
+Selesai, jadi "Mabar Jumat PB Garuda" ada di slot terakhir HP Andi. Rina dan Budi masih co-host, tab terbuka. 23.15
+Andi ingin menyiapkan "Mabar Minggu PB Garuda" di HP-nya: Beranda → Mulai turnamen Padel → dialog "Mulai turnamen
+baru?" · "Mabar Jumat PB Garuda" · Serahkan ke: Co-host 1, Co-host 2 → Andi ketuk Co-host 1 (Rina) → Mulai baru (slot terakhir, keputusan 177) →
+"Menyerahkan…".
+- 23.15 + 6 detik: HP Rina mengambil data, menyimpan turnamen v84 ke simpanan browsernya, relay memindahkan token host
+  ke HP Rina. HP Rina: tag "Co-host" hilang, tag "1 co-host" (Budi) di kiri ⋯, toast "Sekarang host turnamen ini".
+- HP Andi: toast "Diserahkan ke Co-host 1", layar Pemain turnamen baru; Beranda Andi tidak lagi punya baris "Mabar Jumat
+  PB Garuda". Live turnamen baru Andi belum menyala (kode baru kalau nanti dinyalakan).
+- Data tetap **v84** (serah tidak mengubah turnamen). Budi tetap "Co-host 2" dengan link + PIN 7205, tanpa toast.
+  Penonton `#/live/K7M2QX` tidak melihat perubahan.
+- Slot 1 kosong: 23.20 Rina ⋯ → Co-host → Undang co-host tidak tampil (turnamen diakhiri, U-CH17), jadi Andi tidak bisa
+  diundang malam itu kecuali turnamen dilanjutkan. Kalau Sabtu Rina Lanjutkan turnamen (+1 jam) → v85 → Undang →
+  "Co-host 1" dengan link baru + PIN **6047** → Andi scan di browser HP-nya → co-host; simpanan Andi ("Mabar Minggu")
+  tidak tersentuh (C8).
+- Sabtu 10.00 Rina membuka web Match Addict tanpa internet di Safari yang sama → Beranda dengan "Mabar Jumat PB Garuda"
+  sebagai turnamen terakhir (Mixed: bisa Lanjutkan). Relay menghapus data Senin 23.05 (3 hari setelah v84); turnamen
+  tetap di HP Rina dalam mode sendiri.
+
+**19P — serah gagal, co-host lain punya turnamen.** Data sama dengan 19O sebelum Andi memilih, v84. Rina menutup tabnya
+23.00; Budi pukul 22.50 sudah membuat "Mabar Minggu Budi" (berjalan) lewat Buka Match Addict di browsernya, tanpa
+melepas slot. Dialog Andi: "Co-host 1", "Co-host 2 · Ada turnamen aktif" (mati). Andi ketuk Co-host 1 → Hapus & mulai baru →
+20 detik tanpa balasan → toast "Co-host 1 tidak terhubung · belum diserahkan"; dialog tetap terbuka, Andi tetap host,
+data tetap v84.
+- Andi meminta Rina membuka link lagi → layar PIN → 4831 → co-host → Andi menunjuk lagi → berhasil seperti 19O.
+- Atau Andi mulai tanpa menunjuk host baru (keputusan 176): Rina dan Budi dicabut ("Akses co-host dicabut"), "Mabar Jumat
+  PB Garuda" tetap di slot terakhir HP Andi dalam mode sendiri, live K7M2QX tetap, Andi ke layar Pemain.
+
+**19Q — HP host tanpa internet.** v60, R6 berjalan, tag "Offline · 20.29" di HP Andi. Andi: Beranda → Mulai turnamen
+→ dialog mulai baru yang lama + "Co-host ikut dicabut.", tanpa daftar Serahkan ke (keputusan 175) → Hapus & mulai
+baru → turnamen dibuang seperti 19.4 e; saat HP Andi online, token Rina dan Budi dicabut dan live dihapus → HP Rina dan
+Budi "Live tidak ditemukan".
+
+### 19.8 Data & versi
+
+- **MINOR → 3.11.0.** Fitur baru yang kompatibel; turnamen tanpa co-host berjalan persis seperti 3.10.
+- **Simpanan turnamen tidak berubah:** tidak ada kolom turnamen baru, `schemaVersion` tetap 2 (usulan PM; dba
+  memastikan). Nomor versi data hidup di relay; HP host mencatat versi terakhir yang diterima dan daftar co-host di
+  **sesi live** (kunci Hive `live`, `docs/live.md`), sebagai isian opsional. Kalau dba memutuskan `schemaVersion` harus
+  naik → MAJOR, kembali ke host.
+- **Payload live tidak berubah bentuknya**, jadi penonton dengan web yang masih tersimpan cache 3.10 tetap bisa membaca.
+- **PIN** (keputusan 171) hidup di relay bersama token co-host-nya (PIN + hitungan salah); tidak masuk simpanan turnamen
+  maupun payload live. HP host tidak perlu menyimpannya (sheet undangan tidak dibuka lagi, keputusan 168). HP co-host
+  mengingat bahwa PIN sudah benar hanya selama tab terbuka; caranya ditentukan tech lead + security.
+- **Relay bertambah** (token co-host, PIN, cabut, lepas slot oleh co-host, tulis bersyarat versi) dan tetap melayani
+  app 3.10.x (host tanpa co-host menulis tanpa syarat versi; penonton). Relay baru di-deploy (tech-infra) **sebelum**
+  app 3.11.0 dirilis. Paket gratis Cloudflare, dipantau (keputusan 173).
+- Data dari app lama: simpanan dan sesi live 3.10 dibuka 3.11.0 seperti biasa, dalam mode sendiri.
+- HP co-host tidak menulis apa pun ke simpanan turnamennya (C8); tempat token co-host di HP co-host ditentukan tech lead
+  + security.
+- **Serah host** (keputusan 175) tetap bagian dari **3.11.0 (MINOR)**: tidak ada bentuk simpanan baru. HP host baru
+  menulis turnamen + sesi live (token host, daftar co-host, versi terakhir) ke simpanan yang sama dengan HP host biasa
+  (Hive `tournament` dan `live`), sering untuk pertama kalinya di browser itu. HP host lama menghapus turnamen lama dan
+  sesi live-nya dari simpanannya. Payload live dan simpanan tetap `schemaVersion` 2 (usulan PM; dba memastikan).
+  Isian sesi live yang dibutuhkan untuk serah (mis. bendera "punya turnamen aktif" per slot) hidup di relay, bukan di
+  simpanan turnamen.
+
+### 19.9 Kriteria penerimaan
+
+- **AC-CH1** Host tanpa co-host: semua perilaku 3.10 tidak berubah, termasuk jalan offline penuh dan live yang
+  dinyalakan/dihentikan host.
+- **AC-CH2** Undang dengan live mati → dialog dengan dua kalimat 19.3 langkah 3 → live menyala dengan kode baru + QR
+  "Co-host 1"; dengan live menyala → kode live sama, dialog satu kalimat. Tanpa internet → toast "Tidak ada internet ·
+  co-host belum diundang", tidak ada co-host, live tetap seperti sebelumnya.
+- **AC-CH3** Link co-host dibuka di browser HP lain tanpa app → layar PIN → PIN benar → Jadwal turnamen host dengan tag
+  Co-host; aksi tepat seperti kolom Co-host 19.2 (yang "tidak" tidak tampil: Co-host, Hentikan live, Selesai).
+  Simpanan turnamen HP itu tidak berubah.
+- **AC-CH4** 19A: skor yang diisi Rina dan R4 yang dibuat Rina tampil di HP Andi dan di halaman penonton paling lambat
+  10 detik, tanpa aksi di HP Andi.
+- **AC-CH5** 19B persis: Andi ditolak, Input Skor tertutup, toast "Court 2 sudah diubah di HP lain", Court 2 = 12–9
+  (bukan 11–10).
+- **AC-CH6** 19C persis: Input Skor tetap terbuka dengan 13–8, satu ketukan menyimpan; hasil akhir Court 3 13–8 dan
+  Court 4 10–11.
+- **AC-CH7** 19D: tepat satu R5; HP yang ditolak pindah ke R5 dengan toast "R5 sudah dibuat di HP lain".
+- **AC-CH8** Tanpa internet (19E): aksi tidak tersimpan setelah 10 detik, toast "Tidak ada internet · belum tersimpan",
+  isian tetap; tag Offline setelah dua pengambilan gagal; tidak ada perubahan yang tampil lalu hilang.
+- **AC-CH9** 19F persis: Cabut semua tanpa internet berhasil; HP host bisa mengubah offline; setelah online relay =
+  salinan host, Court 3 Belum, HP co-host baca saja dengan "Akses co-host dicabut".
+- **AC-CH10** Cabut satu co-host (online) → HP itu baca saja pada pengambilan berikutnya (≤ 10 detik); co-host lain
+  tetap bisa mengubah; link yang dicabut dibuka lagi → baca saja.
+- **AC-CH11** 19G: co-host ke-3 tidak bisa diundang selama 2 aktif; slot yang dicabut dipakai lagi dengan link baru;
+  link lama tidak hidup lagi.
+- **AC-CH12** *(diganti keputusan 169; versi lama "Akhiri mencabut semua co-host" batal)* 19H persis: Akhiri dari HP
+  co-host → semua HP melihat turnamen diakhiri, tidak ada co-host yang dicabut, tag "2 co-host" tetap di HP host, sheet
+  Co-host tanpa Undang co-host; Lanjutkan turnamen dari Jadwal HP co-host → turnamen berjalan lagi di semua HP dengan
+  co-host dan link + PIN yang sama; link tetap bisa mengubah sampai dicabut, dibuang, dilepas, atau relay menghapus data.
+- **AC-CH13** Hapus & mulai baru / Mulai turnamen yang menimpa **di HP host** tanpa serah (tidak ada co-host yang bisa
+  ditunjuk, offline, atau mulai tanpa menunjuk host baru; 19Q) → co-host dan penonton melihat "Live tidak ditemukan";
+  Hentikan live (hanya di HP host) → semua co-host dicabut.
+- **AC-CH14** Kosongkan skor / Hapus WO, tukar pemain, Batalkan Rn, GU11, dan Buat bagan di HP co-host memberi hasil
+  persis sama dengan aksi yang sama di HP host (contoh 17A–17E dan 16A dijalankan dari HP co-host).
+- **AC-CH14a** Keputusan 169: Kelola pemain (tambah, keluarkan, kembalikan, pemain telat), Ubah pemain Fixed, Kelola
+  court, Tambah jam, Tambah round + Atur pasangan Fixed, Format playoff, Akhiri, dan Lanjutkan di HP co-host memberi
+  hasil persis sama dengan aksi yang sama di HP host (19L; contoh 3.3a dan GU9 dijalankan dari HP co-host). Selama
+  menunggu relay dialog/sheetnya tetap terbuka dengan "Menyimpan…" (keputusan 172); ditolak → tertutup + "Data
+  diperbarui · ulangi".
+- **AC-CH15** App host ditutup paksa selama mode bersama, co-host mengisi 3 skor, app host dibuka lagi online → Jadwal
+  memuat ketiga skor itu; dibuka lagi offline → salinan lokal terakhir + tag Offline, aksi tertahan.
+- **AC-CH16** 19J: `MAJOR.MINOR` beda → co-host baca saja dengan teks versi; PATCH beda → bisa mengubah.
+- **AC-CH17** Data > 256 KB di mode bersama → toast "Data terlalu besar · belum tersimpan", tanpa coba ulang berkala.
+- **AC-CH18** Kiriman dengan token co-host tidak bisa menghentikan live, menghapus live, mengundang, atau mencabut
+  co-host lain; satu-satunya pelepasan yang diterima adalah slotnya sendiri (uji relay). Kiriman tulis tanpa PIN yang
+  sudah benar ditolak.
+- **AC-CH19** HP host menyimpan versi yang diterima: setelah Cabut semua dan relay dihapus, turnamen di HP host memuat
+  semua skor yang pernah diterima.
+- **AC-CH20** PIN (19K persis): PIN tidak ada di link, QR, maupun teks Bagikan link; tampil di sheet undangan host di
+  bawah QR. Salah → "PIN salah · sisa n kali" dengan n = 5 − salah sejauh ini untuk link itu dari semua HP; PIN benar
+  tidak mengembalikan hitungan. Salah ke-5 → link mati: PIN benar sesudahnya tetap ditolak, tab yang sudah masuk jadi
+  baca saja ≤ 10 detik, co-host lain tidak terpengaruh, sheet Co-host host menulis "Co-host 1 · Link mati", slot tetap
+  terisi sampai Cabut; Cabut → Undang → link + PIN baru bekerja.
+- **AC-CH21** PIN sekali per tab: muat ulang tab / HP dikunci → tidak ditanya; tab ditutup lalu link dibuka lagi →
+  ditanya lagi. Layar PIN tanpa internet → toast "Tidak ada internet", tidak dihitung salah. Link yang dicabut atau
+  dilepas → langsung halaman penonton tanpa layar PIN.
+- **AC-CH22** Keputusan 170 + 174 (19M persis): item "Keluar & mulai baru" di HP co-host (bukan "Hapus & mulai baru")
+  → slot itu kosong, tag host turun dalam
+  ≤ 10 detik tanpa toast, data turnamen host tidak berubah (versi tetap), tab co-host di Beranda app biasa dengan
+  simpanan HP itu tidak berubah; link + PIN lama → baca saja; slot terakhir dilepas → HP host mode sendiri. Tanpa
+  internet → tetap co-host, toast "Tidak ada internet · belum keluar".
+- **AC-CH23** Data tidak sah (19N persis): untuk tiap jenis (rusak, id lain, `MAJOR.MINOR` lain, `createdAt` berubah)
+  HP host tidak memuat versi itu, tetap pada versi sah terakhir, mencabut semua co-host, toast "Co-host dicabut ·
+  perubahan tidak sah", relay = salinan host. Perubahan sah yang mengeluarkan pemain, menghapus court, mengubah config,
+  atau mengakhiri turnamen dimuat seperti biasa.
+- **AC-CH24** Keputusan 174 (Q5): setelah diakhiri, HP host masih punya tag "n co-host" dan sheet Co-host dengan Cabut
+  dan Cabut semua, tanpa Undang co-host; slot 0 → tag dan item hilang.
+- **AC-CH25** Serah host (19O persis): dialog "Mulai turnamen baru?" menampilkan Co-host 1 dan Co-host 2; Serahkan ke
+  Co-host 1 → ≤ 20 detik: HP Rina tanpa tag "Co-host", dengan tag "1 co-host", menu ⋯ berisi Co-host dan Live score,
+  toast "Sekarang host turnamen ini"; HP Andi ke layar Pemain dengan toast "Diserahkan ke Co-host 1" dan tanpa
+  "Mabar Jumat PB Garuda" di Beranda maupun simpanannya; data tetap v84; Budi tetap Co-host 2 dan bisa mengubah dengan
+  link + PIN 7205 tanpa ditanya PIN lagi; penonton K7M2QX tidak berubah.
+- **AC-CH26** Setelah serah, HP host baru punya semua wewenang host (kolom Host 19.2): Undang (selama turnamen belum
+  diakhiri, U-CH17) mengisi slot kosong sebagai "Co-host 1", Cabut Budi, Hentikan live (semua co-host dicabut),
+  Selesai di Bagikan, Hapus & mulai baru (atau serah berikutnya). Token host lama ditolak relay untuk semua aksi host.
+- **AC-CH27** Tahan offline: HP host baru menutup tab, mematikan internet, membuka alamat web biasa → Beranda dengan
+  turnamen itu (berjalan → "Lanjutkan"; diakhiri → turnamen terakhir), Jadwal terbuka dengan data terakhir; Cabut semua
+  offline → mode sendiri seperti 19F.
+- **AC-CH28** Serah gagal tidak mengubah apa pun (19P persis): HP ditunjuk tidak membalas 20 detik → toast "Co-host 1
+  tidak terhubung · belum diserahkan", HP host lama tetap host dengan turnamen lama di simpanannya, co-host dan data
+  tetap. HP ditunjuk yang punya turnamen berjalan → baris mati "Ada turnamen aktif", atau toast "Co-host 1 punya
+  turnamen aktif · belum diserahkan" kalau baru dibuat setelah dialog dibuka; turnamen HP itu tidak tersentuh. Dalam uji
+  putus internet di tengah serah, tidak pernah ada dua HP yang sama-sama host atau nol host (uji relay).
+- **AC-CH29** Tanpa co-host yang bisa ditunjuk (semua "Link mati", belum masuk, "Ada turnamen aktif", atau "Versi app
+  beda") atau HP host offline (19Q) → dialog mulai baru lama + "Co-host ikut dicabut.", perilaku sebelum keputusan 175.
+  Mulai tanpa menunjuk host baru (keputusan 176) → semua co-host dicabut; turnamen berjalan dibuang, turnamen di slot terakhir tetap
+  di HP host lama.
+- **AC-CH30** Token co-host tidak bisa memulai serah atau menerima serah yang ditujukan ke slot lain (uji relay).
+
+### 19.10 Belum sekarang
+
+- Login, akun Google, mengikat undangan ke akun, co-host sebagai fitur berbayar (keputusan 163; Backlog Monetisasi §9).
+- Riwayat turnamen permanen di database per akun (arah yang dibahas: Cloudflare D1), terpisah dari relay. **Belum
+  diputuskan**; co-host tidak bergantung padanya.
+- Lebih dari 2 co-host; co-host yang mengundang co-host lain.
+- Memindahkan peran host di luar Mulai turnamen baru (keputusan 175): mis. HP host mati, host pulang lebih awal tanpa
+  memulai turnamen baru, co-host meminta jadi host. Serah ke HP yang bukan co-host; serah yang ditunda sampai HP yang
+  ditunjuk online (U-CH24); membatalkan serah; HP host lama turun otomatis jadi co-host (keputusan 175 menolaknya).
+- Co-host mengisi tanpa internet lalu digabung belakangan; kirim ulang otomatis saat bentrok di match berbeda.
+- Nama co-host, status "sedang membuka", riwayat siapa mengubah apa, notifikasi perubahan dari HP lain.
+- Wewenang yang diatur host per co-host (sejak keputusan 169 semua co-host punya wewenang yang sama, 19.2).
+- Melihat PIN lagi atau mengganti PIN tanpa Cabut + Undang; PIN lebih dari 4 angka; pemberitahuan ke host saat ada PIN
+  salah (host hanya melihat "Link mati" setelah 5 kali).
+- Membatalkan perubahan co-host tertentu (riwayat versi untuk dikembalikan); jalan keluar host tetap Cabut semua (C9).
+- Co-host lewat app Android/iOS terpasang (deep link); co-host memakai turnamen di simpanan HP-nya sendiri (kecuali
+  host baru setelah serah, C14); memindahkan turnamen hasil serah dari browser ke app terpasang.
+- Penonton bisa minta jadi co-host dari halaman live.
+
+### 19.11 Usulan PM
+
+U-CH1–U-CH14 disetujui host 2026-12-10 (keputusan 167); **U-CH4, U-CH5, U-CH6, dan U-CH9 diganti keputusan 169**
+(teks lama dibiarkan dicoret supaya riwayatnya terbaca). U-CH15 (label "Keluar & mulai baru"), U-CH17,
+dan U-CH19 disetujui lewat keputusan 174 (Q6, Q5, Q8); U-CH20 bagian kedua **diganti keputusan 175**. U-CH16 dan
+U-CH18 tidak ditanyakan tersendiri dan tetap usulan yang dipakai PRD. U-CH21 dst. **belum keputusan** (pertanyaan
+Q9–Q11 di 19.12).
+
+- **U-CH1.** Kosongkan skor / Hapus WO = bagian dari "isi/ubah skor, WO" (keputusan 164), batas 17.3 sama. Alasan:
+  koreksi salah ketuk paling sering terjadi justru di HP yang mengisi.
+- **U-CH2.** Batalkan Rn boleh untuk co-host: hanya membatalkan round tanpa skor, jadi kebalikan dari Buat round.
+- **U-CH3.** Tukar pemain Mixed boleh: pemain absen/telat di court terlihat oleh yang berdiri di pinggir lapangan;
+  daftar pemain tidak berubah.
+- **U-CH4.** ~~Format playoff (GU9) hanya host.~~ **Diganti keputusan 169:** co-host boleh.
+- **U-CH5.** ~~Tambah round + Atur pasangan Fixed hanya host.~~ **Diganti keputusan 169:** co-host boleh.
+- **U-CH6.** ~~Tambah jam dan Lanjutkan turnamen hanya host.~~ **Diganti keputusan 169:** co-host boleh (Lanjutkan
+  lewat Jadwal).
+- **U-CH7.** Co-host boleh melihat link live, Bagikan link, Klasemen, Detail, dan Bagikan poster; semuanya baca saja.
+- **U-CH8.** Item "Co-host" di menu ⋯ Jadwal (tempat Live score), semua mode, hanya sebelum diakhiri. Setelah
+  keputusan 169 lihat U-CH17 untuk keadaan sesudah diakhiri.
+- **U-CH9.** ~~Akhiri turnamen mencabut semua co-host; Lanjutkan → undang ulang.~~ **Diganti keputusan 169:** Akhiri
+  tidak mencabut; link hidup sampai dicabut, dibuang, dilepas (keputusan 170), atau relay menghapus data.
+- **U-CH10.** Membuka link = menerima, tanpa langkah "Terima": QR diberikan langsung, satu langkah lebih sedikit di
+  pinggir lapangan.
+- **U-CH11.** Hentikan live mencabut semua co-host (co-host menumpang live).
+- **U-CH12.** Co-host memakai kode live yang sama dan menyalakan live kalau belum menyala (19.5).
+- **U-CH13.** Batas tunggu simpan 10 detik; data dari HP lain tampil ≤ 10 detik (setara pengecekan penonton).
+- **U-CH14.** Co-host hanya mengubah kalau `MAJOR.MINOR` sama dengan host: app versi lain bisa membuang isian yang
+  tidak dikenalnya saat menulis seluruh turnamen.
+
+Usulan setelah keputusan 169–171 (U-CH15, U-CH17, U-CH19 disetujui keputusan 174; U-CH20 lihat di bawah):
+
+- **U-CH15.** Hapus & mulai baru di HP co-host (keputusan 170) ada di menu ⋯ co-host dengan label **"Keluar & mulai
+  baru"** (keputusan 174), karena halaman co-host tidak punya Beranda; dialog "Keluar dari turnamen ini?" · "Turnamen
+  host tidak berubah." · Batal / Keluar; butuh internet supaya slot benar-benar lepas di relay.
+- **U-CH16.** Selesai di Bagikan tetap hanya host: aksinya memindahkan simpanan HP host ke slot terakhir, dan HP co-host
+  tidak punya simpanan turnamen ini (C8). Bagikan poster/caption di HP co-host tetap ada, tanpa Selesai.
+- **U-CH17.** Setelah diakhiri, tag "n co-host" dan item Co-host di HP host tetap ada selama slot terisi, dengan Cabut
+  dan Cabut semua; Undang co-host tidak tampil (U-CH8 tetap untuk mengundang). Alasan: keputusan 169 membuat link hidup
+  setelah Akhiri, jadi host harus tetap bisa mencabutnya. Disetujui (Q5, keputusan 174).
+- **U-CH18.** Link yang mati karena PIN tampil sebagai baris "Co-host 1 · Link mati" di sheet Co-host host, bukan
+  notifikasi; tanpa baris ini host tidak tahu kenapa co-host-nya tidak bisa masuk.
+- **U-CH19.** Hitungan PIN salah per link, dari semua HP, sejak diundang; PIN benar tidak mengembalikan hitungan.
+  Alasan: link yang bocor tidak mendapat 5 percobaan baru setiap kali co-host asli masuk; co-host asli jarang salah
+  lebih dari sekali dalam satu malam. Layar PIN menampilkan sisa percobaan. Disetujui (Q8, keputusan 174).
+- **U-CH20.** "Selesai" di HP host tidak mencabut co-host (bukan membuang, C9); co-host yang melanjutkan turnamen
+  terakhir membuatnya aktif lagi di HP host. ~~Mulai turnamen baru di HP host selama turnamen terakhir masih punya
+  co-host mencabut co-host turnamen itu.~~ **Diganti keputusan 175:** serah host (C14, 19.4 n).
+
+Usulan setelah keputusan 175 (**belum keputusan**):
+
+- **U-CH21** (diganti keputusan 176: tanpa tombol baru, label tetap, akibat ditulis di dialog). Dialog "Mulai turnamen baru?" selalu bisa mulai **tanpa menunjuk host baru** (co-host dicabut,
+  perilaku sebelum keputusan 175), juga saat ada co-host yang bisa ditunjuk. Alasan: serah bisa gagal (HP itu tab-nya
+  tertutup, sinyal hilang, orangnya sudah pulang), dan host harus tetap bisa memulai malam berikutnya; turnamen Fixed di
+  slot terakhir juga tidak bisa dibuka lagi dari Beranda untuk Cabut semua dulu (5.1). Pertanyaan Q9.
+- **U-CH22.** Slot co-host yang dipakai host baru **kosong** (bukan diisi host lama); co-host lain tidak dinomori ulang,
+  jadi "Co-host 2" tetap "Co-host 2" dan undangan berikutnya jadi "Co-host 1" (aturan nomor terkecil, 19.3 langkah 5).
+  Alasan: keputusan 175 (2) dan (4).
+- **U-CH23.** Baris yang tidak bisa dipilih tampil mati dengan faktanya ("Ada turnamen aktif", "Versi app beda"), bukan
+  disembunyikan, supaya host tahu kenapa; co-host dengan "Link mati" atau belum pernah masuk tidak ditampilkan. "Turnamen
+  aktif" = turnamen berjalan (belum diakhiri) di HP itu; turnamen diakhiri yang belum Selesai di HP itu pindah ke slot
+  terakhir seperti Mulai turnamen (5.1) dan menggantikan turnamen terakhir HP itu. Co-host "Versi app beda" tidak bisa
+  ditunjuk karena HP host harus menulis dengan versi app yang sama dengan co-host lain (C11). Pertanyaan Q11.
+- **U-CH24.** Serah berlangsung saat itu juga dengan batas tunggu **20 detik**, tidak ditunda sampai HP yang ditunjuk
+  online. Alasan: serah yang tertunda meninggalkan turnamen tanpa host yang bisa mencabut atau membuangnya kalau HP itu
+  tidak kembali; HP host lama sudah memulai turnamen baru. Pertanyaan Q10.
+- **U-CH25.** Di HP host baru, link co-host lama membuka Jadwal turnamen yang tersimpan di HP itu (tanpa layar PIN),
+  bukan halaman penonton "Akses co-host dicabut", karena HP itu sekarang host-nya.
+
+### 19.12 Pertanyaan untuk host
+
+Q1–Q4 dijawab "setuju semua" 2026-12-10 (keputusan 167); jawaban Q1 dan Q2 kemudian diganti keputusan 169. Q5, Q6,
+Q8 dijawab "setuju" 2026-12-10 (keputusan 174); rekomendasi Q7 ditolak dan diganti serah host (keputusan 175). Q9–Q11
+**belum dijawab**; sampai dijawab, PRD memakai rekomendasinya.
+
+- **Q1 (U-CH4–U-CH6, diganti keputusan 169).** Saya membaca "Fixed: babak berikutnya" sebagai Buat bagan di Group -
+  Playoff, karena Fixed biasa tidak punya tombol buat round; Tambah round Fixed, Format playoff, dan Tambah jam saya
+  usulkan tetap milik host karena menyangkut jam booking, pasangan, dan aturan. Rekomendasi: setujui; kalau host sering
+  butuh Tambah round saat sedang main, itu bisa dibuka di rilis berikutnya.
+- **Q2 (U-CH9, diganti keputusan 169).** Saya usulkan Akhiri turnamen otomatis mencabut semua co-host (dan Lanjutkan
+  turnamen harus mengundang ulang), supaya link yang bisa mengubah skor tidak tetap hidup setelah malam itu selesai.
+  Rekomendasi: setujui.
+- **Q3 (U-CH14).** Kalau web Match Addict diperbarui di tengah turnamen dan versinya beda fitur dengan app host, HP
+  co-host saya buat hanya bisa melihat sampai host memperbarui app, karena dua versi berbeda bisa saling menghapus data
+  yang tidak dikenal. Rekomendasi: setujui, dan rilis web tidak dijadwalkan di jam main (Jumat malam).
+- **Q4 (U-CH10, U-CH12).** Mengundang co-host otomatis menyalakan live score dengan kode yang sama, dan orang yang
+  membuka link co-host langsung bisa mengisi tanpa langkah "Terima". Rekomendasi: setujui; link co-host diberikan lewat
+  QR di tempat, bukan dibagikan ke grup.
+- **Q5 (U-CH17) — dijawab "setuju" (keputusan 174).** Karena Akhiri tidak lagi mencabut co-host, saya pertahankan tag
+  "2 co-host" dan sheet Co-host di HP host setelah turnamen diakhiri supaya host tetap bisa mencabut, tapi tanpa tombol
+  Undang (co-host baru setelah malam selesai jarang perlu). Rekomendasi: setujui; designer menambah satu frame sheet
+  Co-host setelah diakhiri.
+- **Q6 (U-CH15) — dijawab "setuju" (keputusan 174): label "Keluar & mulai baru".** Keputusan 170 menyebut "Hapus &
+  mulai baru" di HP co-host, tapi di HP itu tidak ada yang dihapus: aksinya keluar dari turnamen host lalu membuka
+  Beranda. Saya taruh di menu ⋯ co-host dengan dialog "Keluar dari turnamen ini?". Rekomendasi: label item **"Keluar &
+  mulai baru"** supaya co-host tidak takut menghapus turnamen host; perilaku tetap keputusan 170.
+- **Q7 (U-CH20) — rekomendasi ditolak, diganti serah host (keputusan 175, C14, 19.3a).** "Selesai" di Bagikan tidak
+  membuang turnamen, jadi link co-host tetap hidup dan co-host masih bisa melanjutkan turnamen yang sudah ada di slot
+  terakhir HP host. Yang belum jelas: kalau host lalu memulai turnamen baru di HP yang sama. Rekomendasi (ditolak):
+  memulai turnamen baru mencabut co-host turnamen lama (dengan dialog "Co-host ikut dicabut."), karena HP host hanya
+  mengikuti satu turnamen bersama.
+- **Q8 (U-CH19) — dijawab "setuju" (keputusan 174).** Saya hitung 5 kali salah per link sejak diundang, tidak di-reset
+  saat PIN benar, dan layar PIN menunjukkan sisa percobaan. Rekomendasi: setujui; kalau co-host asli salah ketik 5 kali,
+  host cukup Cabut lalu Undang.
+- **Q9 (U-CH21).** Keputusan 175 menyebut host lama menunjuk host baru, dan co-host dicabut hanya kalau tidak ada
+  co-host atau tidak ada internet. Yang belum jelas: kalau ada co-host tapi host tetap ingin menutup turnamen lama
+  (mis. serah gagal karena tab co-host tertutup dan orangnya sudah pulang). Rekomendasi: dialog selalu punya pilihan
+  "Mulai tanpa menyerahkan" yang mencabut co-host seperti sebelumnya, supaya host tidak pernah terhalang memulai malam
+  berikutnya.
+- (Q9 dijawab keputusan 176.)
+- **Q10 (U-CH24).** Serah butuh HP co-host yang ditunjuk sedang membuka tab dan online, karena turnamen harus tersimpan
+  di HP itu. Kalau HP itu tidak membalas, saya usulkan serah gagal setelah 20 detik (host lama tetap host dan bisa mencoba
+  lagi), bukan menunggu HP itu online belakangan, karena selama menunggu turnamen itu tidak punya host yang bisa mencabut
+  atau membuangnya. Rekomendasi: setujui.
+- **Q11 (U-CH23).** Co-host yang HP-nya punya turnamen berjalan tidak bisa ditunjuk (keputusan 175). Kalau HP itu hanya
+  menyimpan turnamen yang sudah diakhiri tapi belum di-Selesai-kan, saya perlakukan seperti tombol Mulai turnamen yang
+  sudah ada: turnamen itu pindah ke riwayat "turnamen terakhir" dan menggantikan riwayat lama HP itu. Rekomendasi:
+  setujui, karena aturannya sama dengan Beranda sekarang.
+
+### 19.13 Catatan untuk tech lead & security
+
+- Relay menyimpan seluruh turnamen sebagai satu JSON; token co-host bisa menulis apa saja (pemain, court, config,
+  status diakhiri), dan sejak keputusan 169 itu memang wewenangnya. Yang ditegakkan relay: token co-host tidak bisa
+  menghentikan/menghapus live, mengundang, atau mencabut co-host lain, hanya melepas slotnya sendiri (keputusan 170),
+  dan tidak bisa menulis sebelum PIN benar (AC-CH18). Yang ditegakkan HP host: C13 (rusak, id lain, `MAJOR.MINOR` lain,
+  `createdAt` berubah → cabut semua). Pemeriksaan isi lain tidak ada (keputusan 169, Q-1 spec terjawab).
+- **Wewenang lebih luas = link bocor lebih merusak.** Sampai keputusan 169 link bocor paling jauh mengubah skor dan
+  round; sekarang pemegang link + PIN bisa mengeluarkan pemain, menghapus court, mengubah format playoff, atau
+  mengakhiri turnamen, dan HP host ikut menyimpan versi itu (C8), sehingga Cabut semua menghentikan kerusakan tapi
+  tidak mengembalikannya. Mitigasi yang ada: PIN lisan (keputusan 171), maksimal 2 slot, Cabut / Cabut semua.
+  Mengembalikan versi lama ada di 19.10.
+- **Link + PIN.** Link (QR, bisa bocor lewat riwayat browser, tangkapan layar, diteruskan) dan PIN (lisan, tidak pernah
+  di link/QR/teks Bagikan/log relay) lewat jalur berbeda. Peluang menebak PIN dengan 5 percobaan = 5 ÷ 10.000 = 0,05%
+  per link. Syaratnya: hitungan salah disimpan di relay per token (bukan di app atau per IP), atomik terhadap
+  percobaan bersamaan dari beberapa HP, dan link mati permanen setelah salah ke-5 (juga untuk sesi yang sudah masuk).
+  PIN acak dari sumber acak kriptografis; disimpan di relay sebagai hash atau dibandingkan waktu-konstan (tech lead +
+  security). Jawaban relay untuk PIN salah tidak membocorkan data selain yang sudah terbaca lewat link penonton.
+- **Sesi setelah PIN benar** hanya untuk tab itu (keputusan 171: ditanya lagi saat tab ditutup); bentuknya (mis. sesi
+  bertanda tangan relay di penyimpanan per tab, bukan PIN mentah di `localStorage`) ditentukan tech lead + security.
+- HP host kini memuat data tulisan HP lain ke simpanan lokalnya (C8): decode payload dari relay wajib seketat decode
+  simpanan (`docs/security.md`), padahal sampai 3.10 HP host hanya menulis. Kegagalan decode = data tidak sah (C13).
+- Cabut, lepas slot (keputusan 170), dan link mati harus benar-benar mematikan token di relay.
+- Tulis bersyarat versi butuh perubahan di Durable Object (sekarang `PUT` = menimpa tanpa syarat, `rev` sudah ada);
+  host 3.10 tanpa co-host tetap boleh menulis tanpa syarat.
+- Pengambilan data lebih sering dari tiga HP per turnamen menambah request; tetap paket gratis Cloudflare dan
+  dipantau, Workers Paid (US$5/bulan) hanya kalau mendekati batas ±9 turnamen ber-co-host per hari (keputusan 173,
+  `logic.md` §22.9). Pemeriksaan PIN menambah sedikit request.
+- Jam HP berbeda (19.4 j) dan isian yang hilang saat versi app berbeda (U-CH14).
+- **Serah host = perpindahan kunci host di relay** (keputusan 175). Invariant yang wajib diuji: setiap saat tepat satu
+  token host berlaku; serah berhasil seluruhnya atau tidak sama sekali. Urutan yang disarankan PM (bentuk akhir tech
+  lead + security): (1) HP host lama meminta serah ke slot n dengan token host → relay mencatat "serah tertunda" dengan
+  batas 20 detik; (2) HP co-host slot n melihatnya pada pengecekan C7, memeriksa simpanannya (turnamen berjalan →
+  tolak, 19.4 o), menyimpan turnamen + sesi live, lalu mengklaim dengan token co-host-nya; (3) relay secara atomik
+  menerbitkan token host baru untuk HP itu, mematikan token host lama dan token co-host slot n (slot kosong, U-CH22),
+  dan menghapus catatan tertunda; klaim lewat batas waktu ditolak dan HP itu menghapus lagi simpanan yang baru ditulis;
+  (4) HP host lama melihat hasilnya, baru menghapus turnamen lama dan sesi live dari simpanannya. Kalau HP host lama
+  putus di antara (3) dan (4), saat online ia mendapati tokennya tidak berlaku dan menyelesaikan (4) (19.4 o). Token
+  co-host lain, PIN, hitungan salah, versi data, dan umur 3 hari tidak tersentuh.
+- **Bendera "punya turnamen aktif"** (19.3a langkah 16): HP co-host memberi tahu relay hanya ya/tidak (bukan isi
+  turnamennya) saat masuk dan pada pengecekan berikutnya; tetap diperiksa ulang di HP itu saat klaim (langkah 2), karena
+  bendera bisa basi.
+- **Simpanan HP host baru di web** (dba + tech-infra): sering Hive pertama kali di browser itu (IndexedDB origin
+  `asepsugi.github.io`). Perlu dicek: (a) iPhone: Safari dan ikon Layar Utama punya simpanan terpisah, jadi host baru
+  harus melanjutkan di Safari (19.4 o); (b) Safari bisa menghapus simpanan situs yang tidak dibuka beberapa hari
+  (kebijakan pelacakan WebKit), sehingga "tahan offline" di iPhone bisa hilang kalau turnamen didiamkan lama; pertimbangkan
+  `navigator.storage.persist()` dan catat batasnya di `docs/data.md`; (c) mode privat/incognito: simpanan hilang saat tab
+  ditutup. Belum diverifikasi di perangkat; PM tidak mengklaim perilaku pasti.
+- **Decode saat menerima serah**: HP host baru memuat turnamen dari relay ke simpanannya, jadi decode seketat C13 / 19.13
+  (rusak, `MAJOR.MINOR` beda dari app HP itu → tolak serah, host lama tetap host). Sesi tab co-host (PIN) di HP itu
+  tidak dipakai lagi setelah serah; token host disimpan seperti sesi live HP host (`docs/live.md`), bukan di
+  penyimpanan per tab.

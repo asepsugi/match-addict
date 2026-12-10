@@ -61,4 +61,48 @@ Catatan untuk review GP-4: cabang G = 3 wajib mewajibkan sisi QF tidak null send
 |---|---|---|---|
 | 5 | Rendah | 413 diperlakukan sebagai "Menunggu internet": coba lagi tiap 30 detik + tiap perubahan (`live_host_controller.dart:146-173`), HP host mengunggah ±256 KB berulang (±30 MB/jam), host diarahkan ke masalah jaringan | Tangani 413 tanpa timer (kirim lagi hanya saat berubah); teks khusus menunggu keputusan host |
 | 6 | Info | `MAX_BYTES` bisa dinaikkan: DO berbasis SQLite (`relay/wrangler.toml`), batas nilai 8 MB, bukan 128 KiB | Belum: CPU paket gratis belum diukur, POST anonim jadi lebih efisien untuk penyalahgunaan penyimpanan; jurangnya tetap ada (Tambah round tidak berbatas) |
-| 7 | Info (sejak 2.5.0) | Relay membaca seluruh body sebelum mengecek ukuran (`relay/src/index.js:116-118`) | Tolak berdasarkan `Content-Length` saat deploy relay berikutnya |
+| 7 | Info (sejak 2.5.0) | Relay membaca seluruh body sebelum mengecek ukuran (`relay/src/index.js:116-118`) | 3.11.0: diganti C6 di bawah (body dibaca lewat stream terbatas di Worker) — CH-1 |
+
+## Co-host (3.11.0 — review security 2026-12-10, keputusan 178)
+
+Spec: `design/spec/logic.md` §22 (22.3 relay, 22.5.3–22.5.4 decode, 22.7a PIN/sesi, 22.8a–22.8b serah, 22.10 S1–S17);
+data: `docs/data.md` → Co-host. Verdict: **aman dikodekan dengan syarat C1, C2, C3, C5, C6 masuk spec sebelum kode**
+(sudah, 2026-12-10). Kolom Status diperbarui saat rilis (CH-12).
+
+| # | Tingkat | Temuan | Penjaga (spec) | Task | Status |
+|---|---|---|---|---|---|
+| C1 | Tinggi | Worker meneruskan metode apa pun di `/live/:code` ke DO; `POST` DO membuat live dengan `X-Token-Hash` dari klien tanpa `readPayload`. Setelah DO kedaluwarsa, siapa pun yang tahu kode bisa membuat ulang DO: `hostKey` lain → pelepasan palsu (turnamen terhapus dari HP host), atau `X-Token-Hash` berprefiks `hostKey` publik → payload palsu diadopsi ke Hive | I-CH9: daftar rute tetap Worker + DO, DO hanya dibuat di `https://live/create`, header internal hanya di `/create`; `gen` acak per DO, dicek sebelum adopsi/pelepasan (22.5.1, 22.8a) | CH-1, CH-2, CH-5, CH-6 | spec |
+| C2 | Tinggi | `load()` → `await` digest/`request.text()` → `save()` membuka input gate DO: dua `PUT If-Match` sama → dua 200 (satu tulisan hilang); R7 ‖ R10 menghidupkan co-host yang dicabut; R6/R7 ‖ R13 menurunkan `fails`/menghapus `dead` | I-CH8: semua kerja non-storage sebelum `storage.get`, lalu get → cek → satu `put` tanpa `await` lain, di **semua** handler | CH-1 (SEC-2) | spec |
+| C3 | Sedang | Codec tanpa batas jumlah pemain/court/match per round/panjang nama/booking: tulisan co-host ±256 KB → Hive host → berat/beku tiap boot | 22.5.4: batas = "rusak" di `decode` + `canEncode`, satu validator (pola G6/W2); keputusan 169 tetap | CH-0b, CH-15 (SEC-3) | spec |
+| C4 | Rendah | `tokenHash` R17 pilihan klien bisa berprefiks `hostKey` lama → host lama tidak melepas, dua HP host | R17: `^[0-9a-f]{64}$` + prefiks ≠ `hostKey` → 400 | CH-1 (SEC-4) | spec |
+| C5 | Rendah | R1/R2 tidak menulis `hostApp`/`tid`, padahal R7 membandingkannya | R2 menulis seperti R5; R7 `409 tournament` kalau tidak ada | CH-1 (SEC-5) | spec |
+| C6 | Rendah | Tolak lewat `Content-Length` hanya kalau header ada; chunked tetap dibaca penuh | Worker `readBody`: `Content-Length` > batas → 413; selain itu stream dibaca dengan batas → 413 begitu lewat (256 KB / 512 byte). Opsi `411` tidak dipilih: HTTP/2 tidak mewajibkan header, host 3.10 tidak boleh ditolak | CH-1 (SEC-6) | spec |
+| C7 | Rendah | Jawaban berisi `T` + PIN, sesi `S`, dan amplop bisa di-cache | `Cache-Control: no-store` (R1, R2, R9, R13, amplop); `If-Match` di `Allow-Headers` | CH-1 (SEC-7) | spec |
+
+**Risiko diterima** (tidak menahan rilis 3.11.0):
+
+| # | Tingkat | Risiko | Alasan / batas |
+|---|---|---|---|
+| C8 | Rendah | `sessionStorage` dipulihkan browser atau tab diduplikat membawa sesi co-host (S8) | Keputusan 178 (1): sesi berumur 24 jam di relay (`sess` = `{h, exp}`) |
+| C9 | Info | Koreksi S7: storage DO hanya memegang `SHA-256(T)`, jadi PIN tidak bisa ditebak offline tanpa `T` | Perbandingan `crypto.subtle.timingSafeEqual`; PIN tanpa bias (Uint16, tolak ≥ 60.000) sudah benar |
+| C10 | Info | Amplop publik bertambah (`dead`, `ready`, `app`, `active`, `hostKey`, `handover.slot`, `handed`, `declined`, `gen`): penonton bisa melihat versi app co-host dan bendera turnamen berjalan (S10) | Tanpa nama/rahasia; menghindari permintaan bertoken saat dialog serah |
+| C11 | Info | Token co-host di fragment tidak terkirim ke server/`Referer`, tapi tersimpan di riwayat browser + sinkronisasi riwayat | PIN menutup (tanpa PIN tidak bisa menulis). Origin `asepsugi.github.io` dipakai bersama semua proyek Pages host: skrip di repo Pages lain bisa membaca IndexedDB app (sejak 2.5.0) → **jangan taruh konten tak tepercaya di origin itu** |
+| C12 | Rendah | Pemegang link yang sengaja salah PIN 5 kali mematikan link beserta sesi co-host aktif (DoS satu slot) | Keputusan 178 (2): host Cabut → Undang |
+| C13 | Rendah | Co-host yang ditunjuk bisa mengklaim dengan hash tanpa preimage → live tanpa host sampai TTL 3 hari | Penerima dipilih host. Dampak: HP host lama sudah melepas turnamen; tidak ada yang bisa mengundang/mencabut sampai TTL; salinan tetap di relay dan HP penerima. Diterima |
+| C14 | Rendah | Host baru di `SFSafariViewController` (iOS, UA sama dengan Safari) tidak terdeteksi sebagai browser dalam-app → tanpa "Buka di browser"; wadahnya terpisah dari Safari | Belum diverifikasi (CH-17); logic.md 22.11 Q-5 |
+
+**Belum direview** (wajib sebelum merge task terkait): S16 — token host di URL `#/host/KODE-H` untuk "Buka di browser"
+(logic.md 22.8b, CH-16): link diserahkan ke OS dan tersimpan di riwayat browser luar, tanpa PIN.
+
+### Dependensi `qr` (syarat vetting)
+
+Publisher terverifikasi `kevmoo.com`, repo `github.com/kevmoo/qr.dart`, dependensi hanya `meta`, Dart murni (bukan
+plugin, tanpa native). Syarat sebelum merge CH-8:
+
+- Versi dipatok **persis** tanpa `^`: `qr: 4.0.1` (butuh Dart ^3.13.0; toolchain lokal Dart 3.13.3 dan CI Flutter
+  3.47.4 memenuhi, `environment.sdk` di `pubspec.yaml` tidak diubah). Kalau `flutter pub get` gagal → `qr: 3.0.3`.
+- sha256 dari `pubspec.lock`: _(diisi saat CH-8, dari laporan engineer)_.
+- `grep -rE "dart:io|dart:ffi|dart:js|package:http|Process"` atas `lib/` paket di pub-cache: kosong (bukti di laporan
+  CH-8).
+- Naik versi berikutnya = vetting ulang.
+

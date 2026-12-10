@@ -42,6 +42,7 @@ tanpa migrasi. Fixture literal tiap bentuk ada di test (SP-1 menambahkan yang be
 | `settings.<olahraga>.groupKnockout` | 3.8.0 | kunci opsional di JSON `v` 1 | tanpa kunci = round-robin; ≤ 3.7.x mengabaikannya (membaca sebagai Fixed biasa) |
 | Group - Playoff fleksibel: `groups.length` 3, `formats.PF` iff G ≥ 3, `groupKnockout.wildcards`, batas 32 pemain | 3.10.0 | opsional (`wildcards`) + rentang nilai baru | 2 dan 4 grup byte-sama dengan 3.9.x; 3 grup = G ∈ `decodableGroupCounts` + `wildcards` (lihat "Group - Playoff fleksibel"); pembaca ≤ 3.9.x menolak 3 grup (null) lewat GR5 |
 | `settings.<olahraga>.groupKnockout.groupCount` 3 | 3.10.0 | nilai baru di JSON `v` 1 | `groupCount` 2, 3, 4; pembaca ≤ 3.9.x membuang seluruh entri (default) |
+| Co-host: `live.coHosts`/`takeover`/`claim`, kunci Hive `liveTrash` (+ `claimUndo` usulan) | 3.11.0 | kunci opsional di JSON `live` + kunci Hive baru; payload turnamen **tidak berubah** | tanpa kunci = nilai bawaan; ≤ 3.10 mengabaikannya (lihat "Co-host (3.11.0)") |
 
 ## Sparing (3.2.0, MINOR)
 
@@ -598,6 +599,203 @@ Object, belum diverifikasi di sini). Komentar "30 pemain" di `relay/src/index.js
 - **AC-B9 ukuran**: encode tiap baris tabel ukuran kasus dasar `< 128 * 1024`; Fixed 16 pasangan + 2 putaran tambahan dan Mixed 32/8 court 50
   round `< 256 * 1024`; tulis angka terukur di komentar test; semua `decode(encode(x)) != null`.
 - Properti: state acak `KnockoutBracket` 3 grup (skor/WO/ubah-skor/kosongkan) selalu lolos `canEncode` dan `decode(encode(x)) == x`.
+
+## Co-host (3.11.0, MINOR)
+
+Rencana: `design/spec/logic.md` §22 (22.6 data, 22.7 mode co-host, 22.8a serah), task CH-0…CH-13 di `docs/tasks.md`. Ditulis
+dba 2026-12-10 sebelum kode; yang bertanda **[usulan]** butuh keputusan tech-lead (perubahan spec §22), sisanya
+sudah sesuai spec. Belum ada kode: diverifikasi dengan membaca `tournament_store.dart`, `tournament_codec.dart`,
+`LiveSession.fromJson` (`live_relay.dart`), `LiveHostController`, dan sumber `hive-2.2.3` (backend web).
+
+### Verdict `schemaVersion`
+
+**Tetap 2, rilis MINOR.** Alasan: payload turnamen (`active`, `lastFinished`, payload live) tidak berubah bentuk; yang
+bertambah hanya kunci opsional di JSON `live` dan satu kunci Hive baru yang tidak dibaca app lama. Tidak ada baris
+tabel "Riwayat bentuk simpanan" yang berubah perlakuan decoder, jadi tidak ada fixture skema baru; yang ditambah adalah
+fixture `live` (lihat "Test wajib"). `TournamentCodec.appVersionOf` (CH-3) hanya membaca `appVersion` mentah dan tidak
+mengubah encode/decode. Kalau implementasi ternyata menyentuh `encode`/`decode` turnamen (mis. kunci baru di
+`tournament`), berhenti: itu keputusan MAJOR dan kembali ke host.
+
+### Bentuk simpanan
+
+Box Hive `tournament`, semua nilai String JSON seperti sekarang:
+
+| Kunci | Bentuk | Perubahan |
+|---|---|---|
+| `active`, `lastFinished` | payload `TournamentCodec` skema 2 | tidak ada; `appVersion` tertulis `3.11.0` |
+| `live` | `{tournamentId, code, token, sentAt?}` + opsional `coHosts: [{"slot": 1, "id": "4HTW", "dead": false}]`, `takeover: true`, `claim: true` | tiga kunci baru, semuanya opsional, bawaan `[]`/`false`/`false` |
+| `liveTrash` | `[{"code": "K7M2QX", "token": "<64 hex>"}, …]` ≤ 4 | kunci baru; tak ada/rusak = `[]` |
+| `claimUndo` **[usulan]** | `{"active": "<raw>"?, "lastFinished": "<raw>"?, "live": "<raw>"?}` | kunci baru, hanya ada selama klaim serah berjalan |
+| `settings.<olahraga>` | tidak berubah | – |
+
+Tidak disimpan: token co-host `T`, PIN, sesi tab `S`, `rev`, `meta`, status co-host `ready`/`app`/`active` (semuanya
+dari amplop relay). `sessionStorage` `mabar.cohost.<KODE>` = `{"t": T, "s": S}` bukan simpanan turnamen (web saja,
+hilang saat tab ditutup).
+
+Aturan baca `LiveSession.fromJson` (satu fungsi, tidak melempar):
+
+- Tiga kunci lama (`tournamentId`, `code`, `token`) tetap wajib; rusak = `null` seperti sekarang.
+- **[usulan] Kunci baru dibaca per kunci**: `coHosts` bukan list, `takeover`/`claim` bukan bool → kunci itu pakai nilai
+  bawaan, **sesi tidak dibuang**. Membuang seluruh sesi karena satu field opsional rusak memutus host dari
+  linknya sementara co-host tetap terdaftar di relay; nilai bawaan paling aman (relay tetap sumber kebenaran daftar co-host,
+  amplop menimpa `coHosts` di sync pertama).
+- `coHosts`: entri yang bukan `{slot int 1..2, id 4 huruf alfabet kode live, dead bool}` dibuang satu per satu; slot
+  kembar → yang pertama; lebih dari 2 entri → 2 pertama. `claim: true` hanya berlaku bersama token 64 hex.
+- `liveTrash`: entri dengan `code` bukan 6 huruf alfabet kode atau `token` bukan 64 hex dibuang; entri ke-5 dan seterusnya
+  dibuang (tertua dulu). Tak terbaca = `[]`. Penulisan gagal ditelan (pola `saveLastSettings`): tidak boleh
+  menggagalkan Hapus & mulai baru.
+- `toJson` hanya menulis kunci opsional kalau bukan nilai bawaan, jadi sesi mode sendiri byte-sama dengan 3.10
+  (AC-CH1 dan test fixture 3.10 tetap lolos).
+
+### Kompatibilitas
+
+1. **App 3.10 membaca simpanan 3.11 (turun versi, atau PWA lama di HP lain): aman.** `LiveSession.fromJson` hanya
+   mengambil `tournamentId`/`code`/`token`/`sentAt` dari `Map` (kunci lain tidak disentuh), `liveTrash`/`claimUndo` tidak
+   pernah dibaca (Hive tidak menghapus kunci asing), dan `active`/`lastFinished` skema 2 tetap terbaca (codec hanya
+   memeriksa `schema == 2` dan `appVersion` String; `MAJOR.MINOR` bukan syarat baca). Dua akibat yang sengaja dan
+   diterima: (a) 3.10 menulis ulang `live` lewat `sent()` yang **membuang** `coHosts`/`takeover`/`claim`; kirimannya tanpa
+   `If-Match` = takeover (R5), co-host dicabut dan host menang, jadi simpanan dan relay tetap konsisten; naik lagi
+   ke 3.11 = mode sendiri. (b) `claim: true` yang terbaca 3.10 dianggap sesi biasa; kalau R17 belum terjadi, relay
+   menjawab 403 dan sesi mati seperti 3.10 menangani token salah. Satu hal yang **tidak** aman di 3.10 dan bukan
+   perubahan baru: `_onTournament` memanggil `DELETE` dengan token sesi kalau `live.tournamentId` ≠ turnamen aktif
+   dan bukan turnamen terakhir. Karena itu sesi `claim: true` dengan `tournamentId` ≠ `active.id` (keadaan antara
+   di langkah klaim, di bawah) berbahaya hanya kalau token `H` sudah berlaku di relay; urutan tulis di bawah
+   menjaganya.
+2. **App 3.11 membaca simpanan 3.10: aman.** `live` tanpa kunci baru = mode sendiri; `liveTrash` tidak ada = `[]`. Tidak ada
+   migrasi; tidak ada penulisan saat membuka.
+3. **Penonton 3.10** membaca payload live yang sama (R3 tidak berubah, amplop hanya bertambah kunci); host 3.10 di
+   relay 3.11 tetap menulis (tanpa `If-Match`, 204).
+4. **Co-host dengan PWA 3.10 lama** tidak punya rute `#/co/…`, tidak melapor `app`, jadi `ready` false dan baris
+   dialog serah tidak tampil; tidak ada tulisan ke simpanan.
+
+### Hive di web: yang sebenarnya terjadi (hive 2.2.3, backend IndexedDB)
+
+Diperiksa di sumber paket (`storage_backend_js.dart`, `hive_impl.dart`), belum di browser:
+
+- **Tidak ada mode baca saja.** `openBox` tidak punya opsi itu; "baca saja" di spec = `CoHostStore` yang tidak pernah memanggil
+  `put`/`delete` sebelum `promote()`. Dijaga test: `CoHostStore` di atas `Box` palsu yang mencatat tulisan (AC-CH3
+  memeriksa nol `put`/`delete`, bukan hanya "tidak ada kunci"). Membuka database di origin baru membuat IndexedDB
+  `tournament` + object store kosong (metadata, tanpa kunci); tidak perlu dicegah.
+- **Box dimuat utuh ke memori saat dibuka** (`initialize` → `getAll`), dan **tidak ada pemberitahuan antar tab**. Tab
+  yang membuka Hive pada waktu T melihat isi pada T selamanya (sampai box ditutup dan dibuka lagi); tulisan tab lain
+  tidak terlihat. Tiap `put` = satu transaksi IndexedDB per kunci: **tidak ada atomisitas antar kunci**, dan tulis per
+  kunci terakhir menang tanpa deteksi. Tidak ada kompaksi di web.
+- Akibat untuk co-host dan host di satu browser: (a) U-CH25 (boot: `live.code == KODE`) aman karena dibaca fresh saat
+  boot tab itu. (b) **[usulan] langkah 1 klaim (22.8a: "slot aktif berisi turnamen berjalan") tidak boleh membaca
+  snapshot memori tab co-host**: tab app biasa lain di origin yang sama bisa memulai turnamen setelah tab co-host dibuka,
+  dan klaim akan menimpa `active` itu tanpa terdeteksi. `CoHostStore` memuat ulang box (`close()` + `openBox` baru)
+  tepat sebelum langkah 1 dan sebelum menulis; jendela balapan yang tersisa sebesar waktu antara baca dan tulis
+  (milidetik), sama dengan dua tab app biasa sejak 3.10 (S11). (c) Tab app biasa lain yang masih memegang snapshot lama tetap
+  bisa menimpa `active`/`live` pada auto-save berikutnya; tidak ada perubahan dari 3.10, dicatat sebagai risiko,
+  tidak ada mitigasi yang masuk akal tanpa BroadcastChannel (di luar lingkup).
+- **Fallback memori** (`_openStore` gagal: mode privat Firefox, kuota): `TournamentStore.memory()` tidak pernah gagal
+  menulis, jadi "tulisan gagal → pulihkan snapshot" (22.8a langkah 4) **tidak pernah menyala**: klaim akan sukses,
+  host lama melepas turnamen, dan muat ulang tab menghilangkan turnamennya (nol host). **[usulan]** `CoHostStore.canPromote`
+  = box Hive benar terbuka; kalau tidak, klaim dijawab R18 `invalid` (HP lama: "tidak terhubung · belum diserahkan",
+  turnamen tetap di host lama), dan `ready` di laporan bendera R14 ikut false supaya baris tidak dipilih.
+
+### Urutan tulis saat klaim serah (22.8a langkah 4–6)
+
+Spec: "simpan dulu, baru R17". Yang belum ditentukan: urutan antar kunci dan nasib snapshot kalau tab ditutup. Tanpa
+atomisitas antar kunci (di atas), tiap titik putus harus menghasilkan keadaan yang boot tahu cara menyelesaikannya.
+
+**Urutan usulan** (semua `await` berurutan, sebelum R17):
+
+0. `claimUndo` ← snapshot mentah `active`, `lastFinished`, `live` (satu `put`, atomik). Tanpa ini snapshot hanya ada di
+   memori dan hilang bersama tab (langkah 6 spec lama: "snapshot memori sudah hilang").
+1. `lastFinished` ← turnamen yang diakhiri HP ini di slot `active` (kalau ada; menggantikan turnamen terakhir, keputusan 176).
+2. `live` ← `{tournamentId: amplop, code, token: H, coHosts: amplop − slot sendiri, sentAt: at, claim: true}`.
+3. `active` ← turnamen amplop.
+4. R17 (`If-Match`). `200` → `live` tanpa `claim` → hapus `claimUndo` → `promote()`. Jawaban lain atau gagal tulis di
+   langkah 0–3 → pulihkan dari `claimUndo` (tulis `active`, `live`, `lastFinished`; hapus kunci yang tadinya tidak ada)
+   lalu hapus `claimUndo`.
+
+Titik putus (tab ditutup / crash di antara dua `await`), perlakuan boot (sebelum layar pertama, sebelum
+`LiveHostController` memuat `live`):
+
+| Putus setelah | Keadaan Hive | Boot |
+|---|---|---|
+| 0 | `claimUndo`; sisanya utuh | `claimUndo` ada, `claim` bukan true → R17 tidak mungkin terkirim → pulihkan, hapus `claimUndo` |
+| 1 | `lastFinished` baru, `active` lama masih ada (duplikat id) | sama; pulihkan |
+| 2 | `live.claim` + `H`, `active` lama | `claim: true` → GET relay (langkah 6): `hostKey` ≠ 8 hex `SHA-256(H)` → pulihkan |
+| 3 | semua tertulis, R17 belum/tak diketahui terkirim | `claim: true` → GET: cocok → host (hapus `claim`, `claimUndo`); tidak cocok → pulihkan |
+| R17 `200`, sebelum `live` tanpa `claim` | semua tertulis, relay sudah `H` | GET cocok → host |
+| setelah `claimUndo` dihapus | selesai | host biasa |
+
+Aturan pelengkap: (i) GET gagal (tanpa internet) → keadaan dibiarkan dan turnamen itu tidak dipakai sampai GET berhasil
+(A-4); (ii) pemulihan mengembalikan `lastFinished` lama, jadi turnamen terakhir yang tergantikan **tidak hilang** pada
+klaim yang gagal atau terputus; ia hanya benar-benar tergantikan setelah `claimUndo` dihapus pada klaim sukses; (iii)
+pemulihan tidak pernah menghapus `active` yang `id`-nya ≠ `live.tournamentId` tanpa lewat `claimUndo` (langkah 6
+spec lama menghapus "turnamen itu dari `active`" dan, pada putus setelah langkah 2, akan mencocokkan id yang salah);
+(iv) `LiveHostController` tidak memuat `live` yang `claim: true` (token `H` belum tentu berlaku; `_onTournament`
+3.10 pada `tournamentId` ≠ `active.id` memanggil `DELETE` dengan token itu, dan setelah R17 `200` itu mematikan live
+milik host baru). Kalau tech-lead menolak `claimUndo`, alternatif minimum: urutan 1 → 2 → 3 tanpa langkah 0, pemulihan
+hanya memakai snapshot memori, dan klaim gagal pada tab yang ditutup kehilangan turnamen terakhir lama (lihat
+"Slot terakhir digantikan").
+
+### Slot terakhir digantikan (keputusan 176)
+
+Yang hilang pada klaim **sukses**: turnamen di `lastFinished` HP co-host (digantikan turnamen yang diakhiri HP itu,
+atau tetap kalau ia tidak punya turnamen di `active`), sesuai keputusan. Turnamen `active` HP itu harus sudah
+diakhiri (R18 `active` menolak yang berjalan), jadi tidak ada turnamen berjalan yang hilang. Yang hilang **tanpa
+disengaja** tanpa `claimUndo`: klaim gagal atau terputus setelah langkah 1 (turnamen terakhir lama tertimpa, snapshot
+memori ikut hilang). Dengan `claimUndo` tidak ada. Yang tetap hilang (diterima, kecil): sesi live turnamen lama HP itu
+(token tertimpa, relay menghapus sendiri 3 hari; penonton linknya melihat data terakhir), dan di HP host lama:
+turnamen yang diserahkan dihapus dari slotnya (`release`), dan kalau ia ada di `lastFinished`, slot itu kosong
+(turnamen terakhir sebelumnya tidak kembali).
+
+### Safari, iOS, mode privat (belum diverifikasi di perangkat; tulis ke tech-infra)
+
+Dari pengetahuan umum WebKit/Chrome, **belum diuji dan tidak bisa dicek tanpa jaringan di sesi ini**; verifikasi sebelum
+dijadikan janji ke host:
+
+- **Penghapusan setelah tidak dipakai**: Safari (tab, bukan Layar Utama) dapat menghapus semua penyimpanan situs (IndexedDB
+  termasuk) setelah ±7 hari pemakaian Safari tanpa interaksi dengan situs itu (ITP); web app Layar Utama dikecualikan.
+  Untuk turnamen yang berlangsung hitungan jam ini tidak berbahaya; berbahaya untuk "turnamen terakhir" dan
+  pengaturan terakhir yang dibawa lama, dan itu sudah berlaku sejak 3.10.
+- **Layar Utama = wadah penyimpanan terpisah dari Safari di iOS.** Co-host yang diangkat jadi host di tab Safari, lalu
+  membuka ikon Layar Utama, tidak melihat turnamen itu. Begitu juga browser dalam-app (WebView WhatsApp/Instagram: wadah
+  sendiri, bisa sementara). Risiko terbesar fitur ini untuk data: host baru bekerja di wadah yang tidak diketahui
+  penggunanya. Tidak bisa dicegah di sisi data; rekomendasi di bawah.
+- **Mode privat**: IndexedDB di Safari privat bekerja tetapi hilang saat tab/sesi privat ditutup; Firefox privat dapat menolak
+  membuka → fallback memori (lihat di atas). Keduanya berarti "host baru" kehilangan turnamen saat tab ditutup.
+- **Kuota**: payload paling besar ±256 KB (AC-B9) × 3 kunci + `claimUndo`: jauh di bawah batas mana pun.
+- `sessionStorage` per tab: dibuang saat tab ditutup (PIN diminta lagi, memang dirancang); iOS memulihkan isinya saat tab
+  dipulihkan.
+
+**Rekomendasi untuk tech-infra** (`docs/infra.md`): (1) panggil `navigator.storage.persist()` sekali setelah klaim sukses
+dan juga saat host pertama kali memulai turnamen/live (hasilnya diabaikan, tidak ada UI); periksa dukungan dan perilakunya
+di iOS 17+ Safari dan Chrome Android, dan catat hasilnya di sini. (2) Uji di perangkat: klaim di Safari tab, Safari
+Layar Utama, Chrome Android, dan WebView WhatsApp; setelah klaim, tutup dan buka lagi: turnamen harus ada. (3) Putuskan
+dengan PM/host apakah host baru yang membuka dari WebView dalam-app perlu satu baris fakta di toast serah ("Buka di
+browser"), karena data di sana tidak terjamin; ini tulisan UI, bukan keputusan dba.
+
+### Test wajib (CH-2, CH-7, CH-13; nama memakai id AC)
+
+- Fixture `live` literal: (a) 3.10 (empat kunci), (b) 3.11 penuh (`coHosts` 2 entri + `takeover` + `claim`), (c) kunci
+  baru rusak satu per satu (`coHosts: "x"`, `takeover: 1`, entri dengan `slot: 0`, slot kembar, 3 entri) → sesi terbaca
+  dengan nilai bawaan per kunci, bukan `null`; (d) tiga kunci lama rusak → `null`. Round trip: sesi mode sendiri `toJson`
+  byte-sama dengan fixture 3.10.
+- Pembaca 3.10 disimulasikan: `live` 3.11 diberi ke penguraian 4 kunci lama (salin fungsi lama di test) → tidak melempar,
+  sesi sama.
+- `liveTrash`: tak ada, rusak (bukan JSON, bukan list, entri bentuk salah) → `[]`/entri dibuang; 5 entri → 4 terbaru; gagal
+  tulis tidak melempar.
+- `CoHostStore` di atas `Box` palsu: nol `put`/`delete` sebelum `promote()`; `canPromote` false pada fallback memori → klaim
+  R18 `invalid`, tidak ada tulisan.
+- Klaim (CH-13): putus (lempar `Exception` buatan) setelah tiap langkah 0, 1, 2, 3, dan setelah R17 `200` → boot ulang di atas
+  `Box` yang sama → keadaan sesuai tabel; `lastFinished` lama kembali pada setiap putus sebelum R17 `200`. Dua tab
+  yang berbagi satu "IndexedDB" palsu: tab co-host membuka box, tab lain mulai turnamen, klaim di tab co-host → R18
+  `active` (bukan menimpa).
+- Fixture skema 2 yang sudah ada tetap lolos tanpa perubahan (tidak ada fixture payload baru).
+
+### Risiko
+
+- Tanpa atomisitas antar kunci di Hive web, dan tanpa `claimUndo`, putus di tengah klaim bisa menghilangkan turnamen
+  terakhir lama atau (urutan salah) membuat dua HP merasa host; mitigasi di atas.
+- Snapshot Hive per tab basi (sebelumnya sudah ada di dua tab app biasa); jalur klaim wajib membaca fresh.
+- Fallback memori membuat "tulisan gagal" tak terdeteksi → turnamen tak tersimpan di host baru; `canPromote`.
+- Penyimpanan Safari/Layar Utama/WebView di atas; belum diverifikasi.
+- Token `liveTrash` ada di Hive polos (setara token `live` yang sudah ada); tidak ada rahasia co-host di simpanan.
 
 ## Auto-save & resume
 
