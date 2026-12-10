@@ -2954,24 +2954,24 @@ handed, declined}` — tanpa `until`, `hash`, `pinHash`, `fails`, `sess`. `gen` 
 
 | # | Permintaan | Token | Aturan | Jawaban |
 |---|---|---|---|---|
-| R1 | `POST /live` | – | seperti 3.10 + `gen` (Worker membuat token + hash, lalu `https://live/create`; DO membuat `gen` dan mengembalikannya) | `201 {code, token, gen}` (3.10 mengabaikan `gen`) |
+| R1 | `POST /live` | – | seperti 3.10 + `gen` (Worker membuat token + hash, lalu `https://live/create`; DO membuat `gen` dan mengembalikannya); juga menulis `hostApp`, `tid`, `at`, `by = 0` seperti R2 (CH-1 #4) | `201 {code, token, gen}` (3.10 mengabaikan `gen`) |
 | R2 | `POST /live?cohost=1` | – | live baru **dan** Co-host 1 + PIN dalam satu permintaan (undang saat live mati, 19.3 langkah 3; gagal = tidak ada yang berubah, AC-CH2); menulis `hostApp`, `tid`, `at`, `by = 0` dari payload seperti R5 (security #5) | `201 {code, token, gen, cohost: {slot: 1, token: T, pin}, rev: 1, meta: 1}` |
 | R3 | `GET /live/:code?since=r` | – | tidak berubah (penonton): 204 kalau `r == rev` | `200` amplop · `204` · `404` |
 | R4 | `GET /live/:code?since=r&m=k` | – | host/co-host: 204 hanya kalau `r == rev` **dan** `k == meta` | `200` amplop · `204` · `404` |
 | R5 | `PUT /live/:code` tanpa `If-Match` | host | **takeover** (I-CH5): `cohosts = []`, `handover = null` (meta + 1 kalau tadinya ada), payload ditimpa, `rev + 1`, `by = 0`, `hostApp`, `tid` | `204` (sama dengan 3.10) |
 | R6 | `PUT /live/:code` + `If-Match: "r"` | host | `r == rev` → simpan, `rev + 1`, `by = 0`, `hostApp`, `tid`. Tidak ada parameter `revoke` lagi (keputusan 169: Akhiri tidak mencabut) | `200 {rev, at}` · `412` amplop |
-| R7 | `PUT /live/:code` + `If-Match: "r"` | co-host `T.S` | urutan cek: bentuk (401) → token aktif (`403 {reason: "revoked"}`) → `dead` (`403 {reason: "dead"}`) → `S` ada di `sess` (`401 {reason: "pin"}`) → ukuran (413) → JSON (400) → `hostApp` dan `tid` ada (selain itu `409 {reason: "tournament"}`, security #5) → `appVersion` MAJOR.MINOR = `hostApp` (`409 {reason: "version"}`) → `tournament.id` = `tid` (`409 {reason: "tournament"}`) → `r == rev` (412 amplop) → simpan, `by = slot` | `200 {rev, at}` |
+| R7 | `PUT /live/:code` + `If-Match: "r"` | co-host `T.S` | urutan cek (nyata, CH-1): ukuran (413, Worker) → bentuk/tanpa `Authorization` (401) → tanpa `If-Match` (428) → `If-Match` bukan `"angka"` (400) → DO ada (404) → token aktif (`403 {reason: "revoked"}`) → `dead` (`403 {reason: "dead"}`) → `S` ada di `sess` dan `exp` > jam relay (`401 {reason: "pin"}`) → JSON + `appVersion` sah (400) → `hostApp` dan `tid` ada (selain itu `409 {reason: "tournament"}`, security #5) → `appVersion` MAJOR.MINOR = `hostApp` (`409 {reason: "version"}`) → `tournament.id` = `tid` (`409 {reason: "tournament"}`) → `r == rev` (412 amplop) → simpan, `by = slot` | `200 {rev, at}` |
 | R8 | `PUT` co-host tanpa `If-Match` | co-host | ditolak | `428` |
 | R9 | `POST /live/:code/cohosts` | host | slot = nomor terkecil kosong (entri `dead` tetap mengisi slot); 2 terisi → `409 {reason: "full"}`. **Belum ada co-host**: body = payload wajib, ditulis seperti R5. **Sudah ada co-host**: body kosong, payload tidak disentuh. `gen` belum ada (DO relay 3.10) → dibuat DO dan disimpan di `put` yang sama | `201 {slot, token: T, pin, rev, meta, gen}` |
-| R10 | `DELETE /live/:code/cohosts/:slot` | host | hapus entri (idempoten), `handover` ke slot itu ikut hilang, meta + 1 | `200` amplop |
+| R10 | `DELETE /live/:code/cohosts/:slot` | host | hapus entri (idempoten), `handover` ke slot itu ikut hilang, meta + 1 **selalu** (juga kalau slot sudah kosong, CH-1 #7) | `200` amplop |
 | R11 | `DELETE /live/:code/cohosts` | host | `cohosts = []`, `handover = null`, meta + 1 | `200` amplop |
 | R12 | `DELETE /live/:code` | host | tidak berubah: semua dihapus (Hentikan, buang turnamen) | `204`; token co-host → `403` |
-| R13 | `POST /live/:code/cohosts/pin` body `{pin, app, active}` | co-host `T` | token aktif (403 revoked) → `dead` (`410 {reason: "dead"}`) → `pin` `^\d{4}$` (400, **tidak** dihitung) → cocok: sesi `{h, exp: now + 24 jam}` baru ke `sess` (≤ 4; yang kedaluwarsa dibuang dulu), `ready = true`, `app`, `active`, meta + 1 kalau `ready`/`app`/`active` berubah → `200 {session: S, slot}`. Salah: `fails + 1`; `fails == 5` → `dead = true`, `sess = []`, `handover` ke slot itu hilang, meta + 1 → `410 {reason: "dead"}`; selain itu `401 {left: 5 − fails}`. PIN benar tidak mengubah `fails` | lihat Aturan · `404` |
-| R14 | `POST /live/:code/cohosts/hello` body `{app, active}` | co-host `T.S` | cek R7 sampai sesi → simpan `app`, `active`; meta + 1 hanya kalau nilainya berubah | `204` · 401/403/404 seperti R7 |
+| R13 | `POST /live/:code/cohosts/pin` body `{pin, app, active}` | co-host `T` | hanya `T` (bentuk lain, termasuk `T.S` dan token host → `401` tanpa body, CH-1 #6) → DO ada (404) → token aktif (403 revoked) → `dead` (`410 {reason: "dead"}`) → `pin` **string** `^\d{4}$`, `app` versi sah, `active` bool (400, **tidak** dihitung) → cocok: sesi `{h, exp: now + 24 jam}` baru ke `sess` (≤ 4; yang kedaluwarsa dibuang dulu), `ready = true`, `app`, `active`, meta + 1 kalau `ready`/`app`/`active` berubah → `200 {session: S, slot}`. Salah: `fails + 1`; `fails == 5` → `dead = true`, `sess = []`, `handover` ke slot itu hilang, meta + 1 → `410 {reason: "dead"}`; selain itu `401 {left: 5 − fails}`. PIN benar tidak mengubah `fails` | lihat Aturan · `404` |
+| R14 | `POST /live/:code/cohosts/hello` body `{app, active}` | co-host `T.S` | cek R7 sampai sesi → body (400) → simpan `app`, `active`; meta + 1 hanya kalau nilainya berubah; tanpa perubahan **tidak ada `put`** (CH-1 #8) | `204` · 401/403/404 seperti R7 |
 | R15 | `DELETE /live/:code/cohosts/self` | co-host `T.S` | Keluar & mulai baru (keputusan 170): hapus entri sendiri, `handover` ke slot itu hilang, meta + 1 | `200` amplop · 401/403/404 |
 | R16 | `POST /live/:code/handover` body `{slot}` | host | entri ada (`409 {reason: "gone"}`), `!dead` (`"dead"`), `ready` (`"notReady"`), `app` MAJOR.MINOR = `hostApp` (`"version"`), `!active` (`"active"`) → `handover = {slot, until}`, `declined = null`, meta + 1. Permintaan baru menggantikan yang tertunda | `202 {meta}` · `409 {reason}` · 403/404 |
 | R17 | `POST /live/:code/handover/claim` + `If-Match: "r"`, body `{tokenHash}` (64 hex) | co-host `T.S` | `tokenHash` `^[0-9a-f]{64}$` dan 8 karakter pertamanya ≠ `hostKey` sekarang (selain itu `400`, dicek sebelum `storage.get` kecuali perbandingan `hostKey`, security #4) → cek R7 sampai sesi → `handover` ada, belum lewat, `slot` = slot pemanggil (selain itu `410 {reason: "expired"}`) → `r == rev` (selain itu `412` amplop) → **satu `put`**: `tokenHash` = body, entri pemanggil dihapus, `handed = slot`, `handover = null`, meta + 1. `rev`, payload, `hostApp`, `tid`, `updatedAt`, alarm, entri co-host lain tidak disentuh | `200 {rev, meta, hostKey}` |
-| R18 | `POST /live/:code/handover/decline` body `{reason: "active" \| "invalid"}` | co-host `T.S` | `handover.slot` = pemanggil (selain itu 410) → `handover = null`, `declined = {slot, reason}`, `active = true` kalau `reason == "active"`, meta + 1 | `204` |
+| R18 | `POST /live/:code/handover/decline` body `{reason: "active" \| "invalid"}` | co-host `T.S` | cek R7 sampai sesi → `reason` sah (400) → `handover` ada, belum lewat, `slot` = pemanggil (selain itu `410 {reason: "expired"}`, CH-1 #9) → `handover = null`, `declined = {slot, reason}`, `active = true` kalau `reason == "active"`, meta + 1 | `204` |
 
 - **Rute (I-CH9, security #1)**: Worker mencocokkan (metode, path) dengan daftar tetap sebelum menyentuh DO:
   `POST /live` (R1/R2, ditangani Worker) · `GET|PUT|DELETE /live/:code` (R3–R8, R12) · `POST|DELETE /live/:code/cohosts`
@@ -2980,6 +2980,22 @@ handed, declined}` — tanpa `until`, `hash`, `pinHash`, `fails`, `sess`. `gen` 
   CORS. Path dikenal dengan metode lain → `405`; path lain → `404`. DO memakai pemetaan yang sama (switch per path, bukan
   per metode saja) dan menjawab `404` untuk sisanya; `POST /live/:code` publik **tidak** pernah membuat DO. `create()`
   Worker tidak meneruskan header klien apa pun ke `https://live/create`.
+- **Pilihan implementasi CH-1 (diterima security 2026-12-10)**, berlaku juga untuk FakeRelay (CH-2):
+  (1) 413 diputus Worker sebelum DO, jadi mendahului semua cek token; (2) `Authorization` tidak ada atau bentuknya
+  tidak sah → `401` tanpa body di semua rute bertoken (relay 3.10: `403`; host 3.10 selalu mengirim 64 hex, jadi tidak
+  terkena); (3) `appVersion` tulisan host yang tidak sah **tidak** ditolak: `hostApp`/`tid` jadi null dan R7 menjawab
+  `409 {reason: "tournament"}`; (4) R1 juga menulis `hostApp`/`tid`/`at`/`by`; (5) `If-Match` selain `"angka"` (≤ 15
+  digit, tanpa `W/`) → `400`; (6) R13 hanya menerima `T` (`T.S` → 401), `pin` wajib string; relay hanya menerima huruf besar di `T`/`S`, jadi klien
+  menormalkan sebelum kirim (22.2); (7) R10 selalu meta + 1;
+  (8) R14 tanpa perubahan tidak menulis; (9) 410 R17/R18 = `{reason: "expired"}`; (10) `Cache-Control: no-store` di
+  **semua** jawaban (termasuk 204/4xx); (11) huruf `T`/`S`/kode acak tanpa bias (byte ≥ 248 dibuang), PIN 22.2.
+- **Urutan cek nyata per rute** (status pertama yang gagal menang; rute/metode 404/405 dan 413 Worker selalu lebih
+  dulu): R5/R6 401 → 400 `If-Match` → 404 → 403 → 400 payload → 204 / 412 / 200 · R7 lihat tabel · R9 401 → 404 → 403
+  → `409 full` → 400 (belum ada co-host dan payload kosong/tidak sah) → 201 · R10/R11 401 → 404 → 403 → 200 · R12 401
+  → 204 (DO tidak ada) → 403 → 204 · R13 lihat tabel · R14/R15 401 → 404 → cek R7 sampai sesi (token host → `403`
+  tanpa body) → 400 (R14) → 204/200 · R16 401 → 404 → 403 → 400 (`slot` bukan angka 1/2) → 409 → 202 · R17 401 → 428 →
+  400 `tokenHash` → 400 `If-Match` → 404 → 400 prefiks = `hostKey` → cek R7 sampai sesi → `410 expired` → 412 → 200 ·
+  R18 401 → 404 → cek R7 sampai sesi → 400 → `410 expired` → 204. Dua R17 paralel: satu 200, satu `403 revoked`.
 - **Ukuran (security #6, menggantikan #7 lama)**: di Worker, sebelum DO, satu fungsi `readBody(request, limit)`:
   `Content-Length` ada dan > batas → `413` tanpa membaca; selain itu body dibaca **lewat stream dengan batas**
   (`request.body.getReader()`, berhenti dan `413` begitu melewati batas + 1 byte), jadi body chunked tanpa header tidak
@@ -2988,7 +3004,7 @@ handed, declined}` — tanpa `until`, `hash`, `pinHash`, `fails`, `sess`. `gen` 
   `Content-Length`, dan host 3.10 di browser tidak boleh tiba-tiba ditolak. Teks body diteruskan Worker ke DO (DO tidak
   membaca stream publik lagi), sesuai I-CH8 langkah (1).
 - **`Cache-Control: no-store`** (security #7) di jawaban R1, R2, R9 (token, PIN), R13 (sesi), dan semua jawaban
-  ber-amplop (`GET` 200, 412, R10, R11, R15). CORS `*` tetap aman (tanpa cookie).
+  ber-amplop (`GET` 200, 412, R10, R11, R15); CH-1 memasangnya di semua jawaban (pilihan 10). CORS `*` tetap aman (tanpa cookie).
 - CORS: `Access-Control-Allow-Headers` + `If-Match`; `Allow-Methods` + `POST, DELETE`. `GET` **tanpa header apa pun**
   (penonton, host, co-host) supaya tidak ada preflight tiap 10 detik; `since`/`m` lewat query.
 - Token undang: id 4 huruf pertama unik di antara entri yang ada (acak ulang kalau sama).
@@ -2997,7 +3013,7 @@ handed, declined}` — tanpa `until`, `hash`, `pinHash`, `fails`, `sess`. `gen` 
 - **Tidak** ada pemeriksaan isi turnamen di relay selain R7 (versi + `tournament.id`): alasan di 22.10 S1.
 - Jawaban PIN salah hanya `{left}`; tidak ada data selain yang sudah terbaca lewat link penonton (19.13).
 - Uji: `relay/smoke.sh` diperluas dengan skenario 22.12 (relay tetap tanpa framework test, tanpa dependensi baru),
-  termasuk 6 R13 salah paralel → tepat 5 dihitung (I-CH7) dan R17 dua kali paralel → tepat satu 200 (I-CH6), plus
+  termasuk 6 R13 salah paralel → tepat 5 dihitung (I-CH7) dan R17 dua kali paralel → tepat satu 200 (I-CH6; yang kalah `403 {reason: "revoked"}` karena entrinya sudah terhapus, bukan 410), plus
   skenario keamanan 22.12 "SEC-n" (rute, atomik, body terbatas, R17 hash janggal, `no-store`, sesi 24 jam).
 
 ### 22.4 Gerbang `_commit` di `TournamentController` (aturan `state =` tetap)
@@ -3153,21 +3169,40 @@ tidak pernah ditulis penulis sah mana pun, jadi diperlakukan **rusak** (decode n
 `decode` **dan** `canEncode` (pola G6/W2: apa pun yang bisa ditulis app bisa dibacanya lagi), konstanta di
 `TournamentLimits` (`lib/services/storage/tournament_limits.dart`, baru, murni).
 
-| Dimensi | Batas rusak | Penulis sah sekarang | Penjaga penulis |
+| Dimensi | Batas rusak | Penulis sah (dba CH-0b, `docs/data.md` → "Batas ukuran 22.5.4") | Penjaga penulis |
 |---|---|---|---|
-| Pemain aktif (`players` − `withdrawn`) | > 32 | Pemain, Kelola pemain, Kembalikan, Tambah round Fixed: ≤ `maxPlayers` 32 | sudah ada |
-| Pemain total (`config.players`, termasuk yang keluar) | > 64 | Mixed keluar + tambah berulang; tanpa batas sekarang | **baru**: `addPlayer`/Tambah round menolak di 64 total (asumsi A-7) |
+| Pemain aktif (`players` − `withdrawn`) | > 32 | Pemain, Kelola pemain, Kembalikan, Atur pasangan, Sparing: ≤ `maxPlayers` 32 | sudah ada |
+| Pemain total (`config.players`, termasuk yang keluar) | > **128** | Fixed ≤ 32, Mexicano tidak menambah; Mixed/Sparing Mixed keluar + tambah berulang **tanpa batas struktural** sampai 3.10 | **baru**: Tambah pemain/Tambah round tidak tersedia di **64** total (A-7). Validator 2× penjaga: simpanan lama 65–128 tetap terbaca, hanya Tambah yang mati |
 | Court (`config.courts`) | > 10 | Konfigurasi, Kelola court: ≤ `maxCourts` 10 | sudah ada |
-| Match per `roundNumber` | > 16 (`maxPlayers` ÷ 2) | generator mana pun: ≤ pemain aktif ÷ 2 | – |
-| Nama turnamen | > 40 karakter | formatter Konfigurasi 40 | sudah ada |
-| Nama pemain, court, klub | > 100 karakter | tempel daftar pemain dan Ubah pemain **tanpa** batas sekarang; klub ≤ 20 (`ClubRoster.maxNameLength`); court dicek dba | **baru**: parser + Kelola/Ubah pemain memotong ke 100 (`Player.maxNameLength`) |
-| `startMinute` + `bookingDurationMinutes` per court | > 525.600 (1 tahun) atau negatif | Lanjutkan/Tambah jam/Kelola court menambah dari jam berjalan | – (tidak tercapai) |
-| `roundNumber` | di luar 1..1000 | sudah (security #4 lama) | sudah ada |
+| Match per `roundNumber` | > 16 (`maxPlayers` ÷ 2) | generator mana pun: ≤ court ≤ 10 | – |
+| Nama turnamen, pemain, court, klub | > **1000** unit UTF-16 (`String.length`, satu konstanta `maxNameUnits`) | turnamen: formatter Konfigurasi 40 **grapheme** (bukan `length`: 40 × 👨🏻‍👩🏻‍👧🏻‍👦🏻 = 760 unit, 40 × 🏴󠁧󠁢󠁥󠁮󠁧󠁿 = 560); pemain (tempel, Tambah/Ubah, Atur pasangan) dan court (Konfigurasi, Kelola court) **tanpa batas** sampai 3.10; klub ≤ 20 | **baru**: satu helper `TournamentLimits.clip(s, max)` (potong di `max` unit, tidak membelah pasangan surrogate) dipakai di setiap penulis: nama pemain → 100 (`Player.maxNameLength`: parser tempel, Tambah/Ubah pemain), nama court → 100 (`Court.maxNameLength`: Konfigurasi `_CourtDraft.label`, Kelola court baru/ubah), nama turnamen → 1000 (Konfigurasi, jaring terakhir; formatter 40 tetap) |
+| `bookingDurationMinutes` per court | > 525.600 (1 tahun) atau < 0 | jam × 60, jam ≤ 12 per langkah; Lanjutkan/Tambah jam menambah ke booking berjalan | – (tidak tercapai) |
+| `startMinute` per court | > 52.560.000 (100 tahun) atau < 0 | `elapsedMinutes(now)` = menit sejak `createdAt`, ≥ 0; turnamen berumur > 1 tahun atau jam HP salah saat dibuat **sah** (karena itu tidak ada batas gabungan `startMinute + booking`) | – (tidak tercapai) |
+| `matchDurationMinutes` | di luar 1..1440 | satu penulis sejak 2.0.0: stepper Konfigurasi 5..180 kelipatan 5 (pengaturan terakhir menolak di luar itu); rentang lebar supaya tidak mengikat ke aturan UI | sudah ada |
+| `roundNumber` | di luar 1..1000 (`TournamentConfig.maxRoundNumber`) | sudah (security #4 lama) | sudah ada |
 
-- dba memastikan di CH-0b bahwa **tidak ada** simpanan sah versi mana pun (≥ 2.0.0, `schemaVersion` 2) yang melewati
-  batas (riwayat batas pemain 20 → 30 → 32, nama turnamen, nama court); kalau ada yang mungkin, batasnya dinaikkan,
-  bukan simpanan sah ditolak. `schemaVersion` tetap 2 (bentuk tidak berubah). Kalau dba tidak bisa menjamin → berhenti,
-  kembali ke host.
+- Diputuskan tech-lead 2026-12-10 dari temuan dba CH-0b: batas yang bisa dilewati data sah dinaikkan, bukan simpanan
+  sah ditolak; nama yang terlalu panjang **ditolak** di `decode` (bukan dipotong: `decode` tidak mengubah data).
+  `schemaVersion` tetap 2. Sisa risiko teoretis (diterima): simpanan ≤ 3.10 dengan > 128 pemain total (> 96 kali
+  keluar + tambah dalam satu turnamen) atau nama > 1000 unit (paragraf tempel satu baris; nama turnamen 40 grapheme
+  dengan tanda gabung/ZWJ buatan) tidak terbaca lagi.
+- **Penjaga penulis wajib**: karena validator juga di `canEncode`, penulis baru yang bisa melewati batas membuat semua
+  simpan turnamen itu gagal diam-diam (`encode` melempar, tulisan dilewati). Setiap penulis nama lewat `clip`; nama
+  hasil `clip` ≤ batas penjaga ≤ 1000.
+- **`remainingBookingMinutes` dijepit ≤ `bookingDurationMinutes`** (`models.dart`, satu titik, §10):
+  `min(court.bookingDurationMinutes, max(0, court.endMinute − elapsedMinutes(now)))`. Tanpa jepit, `startMinute`
+  sampai 52.560.000 membuat sisa booking raksasa → `capacityAhead` (Lanjutkan) dan `extraRounds`/`extend` (Tambah round
+  Fixed) mengulang jutaan round → beku. Jepit tidak mengubah perilaku yang disepakati: penulis sah selalu menulis
+  `startMinute = elapsedMinutes(now)` dan jam maju, jadi `startMinute ≤ elapsedMinutes(now)` → sisa ≤ booking sudah
+  berlaku; beda hanya kalau `startMinute` di depan jam HP (jam HP mundur, jam co-host lebih cepat dari host, payload
+  jahat): sisa tidak lagi melebihi durasi booking. Syarat: semua test + golden yang ada lolos tanpa diubah; kalau ada
+  yang berubah, jepit dibuang dan dilaporkan (jangan menyesuaikan golden).
+- **`roundsLeftPerCourt` dijepit ≤ `maxRoundNumber` (1000) per court** (`models.dart`, satu titik untuk `capacityAhead`,
+  `extraRounds` Fixed dan Sparing). Durasi 1 + booking 525.600 tanpa jepit = ±525.600 round di `extend`/`RoundPacker`.
+  Round > 1000 memang tidak bisa disimpan (`canEncode`), jadi perilaku sah tidak berubah; beda hanya di keadaan yang
+  sudah tidak tersimpan (> 1000 round tersisa). Konstanta 1000 pindah ke model (`TournamentConfig.maxRoundNumber`) dan
+  dipakai codec + `TournamentLimits` (model tidak boleh meng-import services; satu angka). Syarat sama dengan jepit sisa
+  booking: test + golden lama lolos tanpa diubah.
 - Test: payload jahat S4 + tiap baris tabel tepat di batas (`ok`) dan batas + 1 (`null`) untuk `decode` dan
   `canEncode`; fixture skema 2 lama tetap lolos; payload tepat di semua batas sekaligus → `decode` + provider Jadwal,
   Klasemen, Estimasi di test selesai < 1 detik (bukti "tidak beku", security minta divalidasi).
@@ -3623,7 +3658,9 @@ dan `CoHostStore` di atas `TournamentStore.memory()` yang bisa diperiksa "tidak 
 | 22.4 sinkron | mode sendiri: semua mutator → `SynchronousFuture`, state berubah sebelum `await` | – |
 | SEC-1 rute (smoke) | `POST /live/K7M2QX` (dengan dan tanpa `X-Token-Hash`), `PATCH /live/K7M2QX`, `PUT /live/K7M2QX/x`, `POST /live/K7M2QX/cohosts/3`, `GET /live/K7M2QX/handover` | `405`/`404`; `GET /live/<kode baru>` sesudahnya tetap `404` (tidak ada DO dibuat) |
 | SEC-2 atomik (smoke + FakeRelay) | v52: dua `PUT If-Match: "52"` paralel (host + Rina); R7 ‖ R10 (Budi menulis sambil dicabut); R6 ‖ R13 salah; R13 salah ‖ R13 salah ×6 | tepat satu `200 {rev: 53}` + satu `412`; Budi tidak kembali di `cohosts`; `fails` tidak pernah turun, tepat 5 dihitung |
-| SEC-3 batas (22.5.4) | tiap baris tabel: tepat di batas, batas + 1; 65 pemain total; nama pemain 101 karakter; 17 match di satu round; court ujung 525.601 | di batas `ok`, lewat batas `decode` null + `canEncode` false; via relay → AC-CH23 (data tidak sah); semua batas sekaligus → provider < 1 dtk |
+| SEC-3 batas (22.5.4) | tiap baris tabel: tepat di batas, batas + 1; 33 pemain aktif; 128 / 129 pemain total; nama turnamen, pemain, court, klub 1000 / 1001 unit; 17 match di satu round; booking 525.600 / 525.601 dan −1; `startMinute` 52.560.000 / 52.560.001 dan −1; `startMinute` 52.560.000 + booking 525.600 sekaligus `ok`; `matchDurationMinutes` 1 dan 1440 `ok`, 0 / −5 / 1441 null | di batas `ok`, lewat batas `decode` null + `canEncode` false; via relay → AC-CH23 (data tidak sah); semua batas sekaligus → provider < 1 dtk |
+| SEC-3 data sah (22.5.4, dba CH-0b) | nama turnamen 40 × 🎾 (80 unit) dan 40 × 👨🏻‍👩🏻‍👧🏻‍👦🏻 (760 unit); nama pemain 200 karakter (simpanan ≤ 3.10); 128 pemain total (Mixed, 32 aktif + 96 keluar); Lanjutkan pada turnamen berumur 2 tahun (`createdAt` 2026-11-24 19.00, jam diinjeksi 2028-11-24 19.00, +2 jam) | `decode` ok, `decode(encode(x)) == x`; Lanjutkan → `canEncode` true, `startMinute` 1.052.640 |
+| SEC-3 penjaga | tempel "Budi " + 200 × "a"; Ubah pemain / nama court 150 karakter; `clip` 99 × "a" + 🎾 ke 100; Tambah pemain di 64 total; jepit sisa: court `startMinute` 52.560.000 + booking 60, jam = `createdAt` | nama tersimpan 100 unit; `clip` = 99 unit (surrogate tidak dibelah); Tambah pemain tidak tersedia; `remainingBookingMinutes` 60, `capacityAhead` + `extraRounds` < 1 dtk; durasi 1 + booking 525.600 → `extraRounds` (Fixed, Sparing) dan `capacityAhead` < 1 dtk, ≤ 1000 round; court biasa (`startMinute` ≤ menit berjalan) sama persis dengan sebelum jepit |
 | SEC-4 R17 hash | `tokenHash` 63 hex, huruf besar, prefiks = `hostKey` sekarang | `400`, serah tetap tertunda, `tokenHash` relay tidak berubah |
 | SEC-5 R2 | R2 lalu R7 Rina langsung (tanpa PUT host) | `200` (bukan 409): `hostApp`/`tid` dari R2; DO tanpa `hostApp` (buatan FakeRelay) → `409 tournament` |
 | SEC-6 ukuran (smoke) | `PUT` chunked tanpa `Content-Length` 300 KB dan 10 KB (`curl -H 'Transfer-Encoding: chunked'`), `Content-Length` 300 KB, R13 body 600 byte (chunked dan biasa) | `413`; `204`; `413`; `413` |
