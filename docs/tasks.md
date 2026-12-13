@@ -10,8 +10,8 @@ turnamen/Lanjutkan/Mulai dari terakhir disembunyikan (usul dba) atau nonaktif be
 desainer: frame + teks untuk host `gone` (live berhenti, HP kembali mode sendiri; keputusan review CH-5) dan catatan
 PRD 19E (byte-sama menang atas toast). Belum push, relay belum deploy. **Jawaban host 2026-12-13:** (2) host `gone` ikut
 rekomendasi tech-lead: toast singkat, isian tetap, ketuk ulang simpan lokal — desainer usulkan teks + frame, teks
-disetujui host dulu; (3) catatan PRD 19E ikut rekomendasi (PATCH kata saja, perilaku tetap); (1) host menjawab
-"Mulai Turnamen" — maknanya dikonfirmasi di sesi baru sebelum CH-9 (lihat ringkasan sesi).
+disetujui host dulu; (3) catatan PRD 19E ikut rekomendasi (PATCH kata saja, perilaku tetap); (1) ikut rekomendasi dba:
+saat klaim tertunda (baca saja) tombol Mulai turnamen / Lanjutkan / Mulai dari terakhir **disembunyikan** (CH-9, `claimPendingProvider`).
 
 Pemilik: main session. Produk: PRD §19 (C1–C14, tabel 19.2, 19.3, 19.3a, 19.4 a–o, contoh 19A–19Q, AC-CH1–AC-CH30),
 keputusan 163–178, hi-fi 24a–24aj (spec layar `design/spec/screens/24-co-host-3-11-0.md`); frame keputusan 169–176
