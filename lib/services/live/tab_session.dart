@@ -29,7 +29,20 @@ abstract class TabSession {
 
   void clear(String code);
 
-  static String key(String code) => 'mabar.cohost.$code';
+  /// Semua entri `mabar.cohost.*` yang sah di tab ini (pelapor bendera app biasa, 22.7). Entri berbentuk salah dilewati.
+  List<({String code, String t, String s})> entries();
+
+  static String key(String code) => '$_prefix$code';
+
+  static const _prefix = 'mabar.cohost.';
+  static final _code = RegExp('^[$liveAlphabet]{6}\$');
+
+  /// Kunci `sessionStorage` → kode live; null = bukan entri co-host.
+  static String? codeOf(String key) {
+    if (!key.startsWith(_prefix)) return null;
+    final code = key.substring(_prefix.length);
+    return _code.hasMatch(code) ? code : null;
+  }
 
   static final _token = RegExp('^[$liveAlphabet]{20}\$');
 
@@ -63,4 +76,10 @@ class MemoryTabSession implements TabSession {
 
   @override
   void clear(String code) => _entries.remove(code);
+
+  @override
+  List<({String code, String t, String s})> entries() => [
+    for (final code in _entries.keys)
+      if (read(code) case final e?) (code: code, t: e.t, s: e.s),
+  ];
 }

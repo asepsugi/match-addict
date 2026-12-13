@@ -11,6 +11,7 @@ import '../../services/live/live_relay.dart';
 import '../../services/live/sha256.dart';
 import '../../services/storage/tournament_codec.dart';
 import '../schedule/tournament_controller.dart';
+import 'handover.dart';
 import 'live_host_controller.dart';
 
 /// Versi app ini untuk cek `MAJOR.MINOR` (22.5.1, 22.5.3); di-override test (19J).
@@ -122,6 +123,10 @@ class SharedSyncController extends Notifier<bool> {
 
   bool _committing = false;
 
+  /// Host: amplop terakhir yang lolos cek `gen` + `hostKey` (baris dialog serah 22.8a, tanpa permintaan tambahan).
+  LiveEnvelope? _lastEnvelope;
+  LiveEnvelope? get lastEnvelope => _role == SyncRole.host ? _lastEnvelope : null;
+
   /// Naik tiap commit mulai dan selesai: hasil ambil yang dimulai sebelum commit selesai dibuang (I-CH2).
   int _epoch = 0;
   bool _fetching = false;
@@ -186,6 +191,11 @@ class SharedSyncController extends Notifier<bool> {
       if (_role == null) return;
       _role = null;
       _tournamentId = null;
+      // Ambil yang sedang jalan dibuang: amplop lama tidak boleh mengembalikan daftar co-host lama (Cabut semua tanpa
+      // internet, data tidak sah; keputusan review CH-6). Kiriman R5 sesudahnya mengubah `rev`, jadi dilupakan juga.
+      _epoch++;
+      _rev = null;
+      _meta = null;
       _stopPolling();
       state = false;
       _publish();
@@ -206,6 +216,7 @@ class SharedSyncController extends Notifier<bool> {
 
   void _resetLive(String code) {
     _code = code;
+    _lastEnvelope = null;
     _rev = null;
     _meta = null;
     _failures = 0;
@@ -214,9 +225,11 @@ class SharedSyncController extends Notifier<bool> {
 
   // ---- kait untuk task berikutnya --------------------------------------------------------------------------------
 
-  /// Host: `hostKey` amplop ≠ kunci token sendiri (dan `gen` sama) → pelepasan serah 22.8a. Diisi CH-6.
+  /// Host: `hostKey` amplop ≠ kunci token sendiri (dan `gen` sama) → pelepasan serah 22.8a (CH-6). Dipanggil tiap
+  /// ambil/commit yang melihatnya sampai sesi null: pelepasan idempoten dan memeriksa `gen` lagi.
   @protected
-  Future<void> onHostKeyChanged(LiveEnvelope envelope) async {}
+  Future<void> onHostKeyChanged(LiveEnvelope envelope) =>
+      ref.read(handoverProvider.notifier).releaseFromEnvelope(envelope);
 
   /// Co-host: `handover.slot` = slot sendiri → klaim 22.8a, sekali per nilai `meta`. Diisi CH-13.
   @protected
@@ -268,7 +281,7 @@ class SharedSyncController extends Notifier<bool> {
     _fetching = true;
     try {
       final r = await _relay.fetchShared(code, since: _rev ?? 0, meta: _meta ?? 0).timeout(timeout);
-      if (_disposed || _committing || epoch != _epoch || code != _code) return;
+      if (_disposed || _role == null || _committing || epoch != _epoch || code != _code) return;
       _failures = 0;
       _lastOk = ref.read(clockProvider)();
       if (r.gone) {
@@ -278,7 +291,7 @@ class SharedSyncController extends Notifier<bool> {
       }
     } catch (_) {
       // Gagal ambil (jaringan, timeout, amplop rusak = 502): hanya hitungan, data terakhir tetap.
-      if (_disposed || _committing || epoch != _epoch || code != _code) return;
+      if (_disposed || _role == null || _committing || epoch != _epoch || code != _code) return;
       _failures++;
     } finally {
       _fetching = false;
@@ -323,6 +336,7 @@ class SharedSyncController extends Notifier<bool> {
     }
     _meta = env.meta;
     _hostApp = env.hostApp;
+    _lastEnvelope = env;
     final local = _localOf(s.tournamentId);
     ActiveTournament? latest;
     var adopted = false;
@@ -392,6 +406,28 @@ class SharedSyncController extends Notifier<bool> {
     return (latest: decoded, halt: null);
   }
 
+  /// Host: jawaban undang (R2, R9; 22.8 "dari jawaban", keputusan review CH-6). Ambil yang sedang jalan dibuang
+  /// (daftar co-host lama tidak kembali). [wrotePayload] (R2, R9 pertama): `rev`/`meta` jawaban dipasang selama sync
+  /// belum tahu `rev`, supaya ambil pertama tidak mengadopsi ulang payload undangan (menimpa perubahan selama undang)
+  /// dan commit pertama tidak lewat 22.5.2 langkah 2. Undang berikutnya tidak menyentuh `rev` (co-host bisa sudah
+  /// menulis).
+  void acceptInvite({required int? rev, required int? meta, required bool wrotePayload}) {
+    if (_disposed || _role != SyncRole.host) return;
+    _epoch++;
+    if (!wrotePayload || _rev != null || rev == null || meta == null) return;
+    _rev = rev;
+    _meta = meta;
+  }
+
+  /// Host: amplop jawaban R10/R11 (cabut, 22.8) atau ambil dialog serah diproses seperti hasil ambil (adopsi + cek
+  /// sempit + `coHosts`). Hasil ambil yang sedang berjalan dibuang supaya daftar lama tidak kembali (I-CH2).
+  Future<void> adoptEnvelope(LiveEnvelope env) async {
+    if (_disposed || _role != SyncRole.host) return;
+    _epoch++;
+    await _apply(env);
+    _publish();
+  }
+
   String _hostKeyOf(String token) {
     if (_ownHostKeyOf != token) {
       _ownHostKey = sha256Hex(token).substring(0, 8);
@@ -447,6 +483,8 @@ class SharedSyncController extends Notifier<bool> {
     if (!TournamentCodec.canEncode(next)) return CommitResult.invalid;
     final code = _code;
     if (_role == null || code == null) return CommitResult.invalid;
+    // Co-host tanpa sesi tab (masuk sebagai penonton): tidak ada kredensial tulis, jangan kirim `T.` (security #2).
+    if (_role == SyncRole.coHost && (_cred?.session.isEmpty ?? true)) return CommitResult.invalid;
     _committing = true;
     _epoch++;
     try {

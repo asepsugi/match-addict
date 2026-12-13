@@ -7,6 +7,7 @@ import '../../features/konfigurasi/konfigurasi_screen.dart';
 import '../../features/pair_setup/pair_setup_screen.dart';
 import '../../features/detail_player/detail_player_screen.dart';
 import '../../features/leaderboard/leaderboard_screen.dart';
+import '../../features/live/co_host_screen.dart';
 import '../../features/live/live_screen.dart';
 import '../../features/schedule/schedule_fixed_screen.dart';
 import '../../features/schedule/schedule_mixed_screen.dart';
@@ -66,6 +67,8 @@ final appRouter = GoRouter(
     GoRoute(path: '/share', builder: (_, __) => const ShareResultScreen()),
     // Halaman penonton; kodenya dibaca `main()` dari URL (liveCodeProvider), bukan dari parameter ini.
     GoRoute(path: '/live/:code', builder: (_, __) => const LiveScreen()),
+    // Halaman co-host (logic.md 22.7); kode + token dibaca `main()` (coHostLinkProvider), bukan dari parameter ini.
+    GoRoute(path: '/co/:code', builder: (_, __) => const CoHostScreen()),
   ],
   errorBuilder: (_, state) => Scaffold(body: Center(child: Text('Halaman tidak ditemukan'))),
 );

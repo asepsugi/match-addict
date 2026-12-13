@@ -30,11 +30,13 @@ class LiveScreen extends ConsumerWidget {
     final status = ref.watch(liveViewProvider.select((v) => v?.status));
     final active = ref.watch(tournamentProvider);
     return switch (status) {
-      null || LiveViewStatus.gone => const _LiveMessage('Live tidak ditemukan'),
-      LiveViewStatus.unreadable => const _LiveMessage('Live tidak bisa dibuka'),
-      LiveViewStatus.noInternet ||
-      LiveViewStatus.retrying => _LiveNoInternet(retrying: status == LiveViewStatus.retrying),
-      _ when active == null => const _LiveLoading(),
+      null || LiveViewStatus.gone => const LiveMessage('Live tidak ditemukan'),
+      LiveViewStatus.unreadable => const LiveMessage('Live tidak bisa dibuka'),
+      LiveViewStatus.noInternet || LiveViewStatus.retrying => LiveNoInternet(
+        retrying: status == LiveViewStatus.retrying,
+        onRetry: () => unawaited(ref.read(liveViewProvider.notifier).retry()),
+      ),
+      _ when active == null => const LiveLoading(),
       _ =>
         active.config.mode == PartnerMode.fixed
             ? ScheduleFixedScreen(config: active.config)
@@ -59,9 +61,9 @@ class _Centered extends StatelessWidget {
   );
 }
 
-class _LiveMessage extends StatelessWidget {
+class LiveMessage extends StatelessWidget {
   final String title;
-  const _LiveMessage(this.title);
+  const LiveMessage(this.title, {super.key});
 
   @override
   Widget build(BuildContext context) => _Centered(
@@ -87,12 +89,14 @@ class _LiveMessage extends StatelessWidget {
 
 /// 12p / 12r: pola 12n (judul tengah + satu tombol sekunder kecil). "Coba lagi" memanggil cek yang sama dengan cek
 /// otomatis; saat mencoba tombol mati dan bola 18 berputar di kirinya. Judul `liveRegion` supaya dibacakan saat muncul.
-class _LiveNoInternet extends ConsumerWidget {
+/// Dipakai juga halaman co-host (22.7) dengan [onRetry] miliknya.
+class LiveNoInternet extends StatelessWidget {
   final bool retrying;
-  const _LiveNoInternet({required this.retrying});
+  final VoidCallback onRetry;
+  const LiveNoInternet({super.key, required this.retrying, required this.onRetry});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => _Centered(
+  Widget build(BuildContext context) => _Centered(
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -115,7 +119,7 @@ class _LiveNoInternet extends ConsumerWidget {
             variant: MabarButtonVariant.secondary,
             small: true,
             leading: retrying ? const _SpinningBall(size: 18) : null,
-            onPressed: retrying ? null : () => unawaited(ref.read(liveViewProvider.notifier).retry()),
+            onPressed: retrying ? null : onRetry,
           ),
         ),
       ],
@@ -124,8 +128,8 @@ class _LiveNoInternet extends ConsumerWidget {
 }
 
 /// 12o: bola wordmark berputar sampai pengecekan pertama kembali (diam kalau animasi dimatikan).
-class _LiveLoading extends StatelessWidget {
-  const _LiveLoading();
+class LiveLoading extends StatelessWidget {
+  const LiveLoading({super.key});
 
   @override
   Widget build(BuildContext context) => const _Centered(child: _SpinningBall(size: 40));

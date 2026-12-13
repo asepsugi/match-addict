@@ -591,7 +591,9 @@ void main() {
     w.dispose();
   });
 
-  testWidgets('AC-CH23 19N slot terakhir: takeover: true, lastFinished + Hive tidak berubah', (tester) async {
+  testWidgets('AC-CH23 19N slot terakhir: takeover R5 = salinan slot terakhir, lastFinished + Hive tidak berubah', (
+    tester,
+  ) async {
     await w.startShared(tester);
     await w.host.ctl.close();
     final last = w.host.c.read(lastFinishedProvider)!;
@@ -602,10 +604,12 @@ void main() {
     expect(identical(w.host.c.read(lastFinishedProvider), last), isTrue);
     expect(TournamentCodec.encode(w.host.store.loadLastFinished()!), lastRaw);
     expect(w.host.session!.coHosts, isEmpty);
-    expect(w.host.session!.takeover, isTrue);
-    expect(w.host.store.loadLive()!.takeover, isTrue);
     expect(w.host.c.read(invalidDataNoticeProvider), 1);
-    expect(w.rev, v81, reason: 'kiriman takeover slot terakhir = CH-6');
+    // Takeover slot terakhir (22.4a): R5 dengan salinan slot terakhir, lalu kunci `takeover` terhapus.
+    expect(w.rev, v81 + 1, reason: 'v82 = isi slot terakhir host');
+    expect(w.relayPayload, lastRaw);
+    expect(w.host.session!.takeover, isFalse);
+    expect(w.host.store.loadLive()!.takeover, isFalse);
     w.dispose();
   });
 

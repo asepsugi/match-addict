@@ -3392,6 +3392,28 @@ tidak pernah ditulis penulis sah mana pun, jadi diperlakukan **rusak** (decode n
   Keluar ada di satu controller `CoHostSession` (`lib/features/live/co_host_session.dart`); layar PIN hanya
   memanggilnya.
 
+Keputusan review CH-7 (tech-lead 2026-12-13):
+- **Penonton tidak punya aksi apa pun**: `Capabilities.viewer.can(a)` = false untuk **semua** `CoHostAction`, termasuk
+  `viewAndShare` dan `howItWorks`. Penonton 3.10 tidak punya Bagikan (12j), menu, maupun Cara kerja otomatis; CH-9
+  mengganti cek `liveCodeProvider != null` dengan `can(...)`, jadi aturan lain mengubah penonton 3.10 (AC-CH1) dan co-host
+  yang dicabut/mati. Membuka Klasemen/Detail bukan aksi: tombol Klasemen penonton (`LeaderboardButton`) dan Detail
+  **tidak** digerbang `capabilitiesProvider`; Bagikan di Klasemen = `can(viewAndShare)`.
+- Masuk sebagai penonton (dicabut/mati) memulai sync dengan `CoHostCredential(session: '')`. Diterima: aksi tidak
+  tampil (penonton), dan relay memeriksa token aktif/`dead` **sebelum** sesi (`findCoHost`), jadi `T.` tidak pernah
+  dijawab `401 pin` → tidak ada jalan ke layar PIN (AC-CH21 tetap).
+- R15: `404` (live sudah tidak ada) = sudah keluar, sama dengan `200`/`403`; `401 pin` = sesi tab habis → hapus entri +
+  layar PIN (aturan umum 22.7a), slot belum dilepas; setelah PIN benar Keluar bisa diulang.
+- `TabSession.entries()` (semua entri `mabar.cohost.*` berbentuk sah) untuk pelapor bendera; `LiveMessage`,
+  `LiveLoading`, `LiveNoInternet(onRetry)` di `live_screen.dart` jadi publik dan dipakai `CoHostScreen` (satu
+  implementasi, golden 12n–12r tetap).
+- **Peran host di mode co-host** hanya dari `coHostPromotedProvider` (diset CH-13 saat promosi) atau sync berperan host
+  (`becomeHost`); `liveSessionProvider` di memori bukan tanda host. Sebelum promosi `LiveHostController.start()` dan
+  `inviteCoHost()` gagal tanpa permintaan, dan `commit` co-host dengan sesi kosong = `invalid` tanpa `PUT`. Impor
+  melingkar `live_host_controller.dart` ↔ `co_host_session.dart` diterima; CH-13 memindahkan `coHostLinkProvider` +
+  `coHostPromotedProvider` ke `lib/features/live/co_host_mode.dart` karena dia menyentuh keduanya.
+- Boot `main()`: Box dibuka → kait `_finishInterruptedClaim` (CH-13 mengisi; di alamat biasa juga) → `hostsLive` →
+  mode co-host. Penonton (`#/live/…`) tidak membuka Box dan tidak menjalankan kait.
+
 ### 22.8 Alur host (urutan permintaan)
 
 | Aksi | Permintaan | Sesudah berhasil | Gagal |
@@ -3501,8 +3523,26 @@ di slot terakhir).
    `claimUndo` (tidak bisa terjadi lewat urutan ini; hanya simpanan rusak) → `claim` dibuang, sesi `live` dibuang,
    turnamen lain tidak disentuh.
 
-**Cek `gen` sebelum pelepasan (I-CH9)**: pelepasan hanya kalau amplop `gen` = `LiveSession.gen` (atau `gen` sesi null)
-**dan** `hostKey` ≠ kunci sendiri. `gen` beda = live hilang (seperti 404), turnamen tetap di HP ini.
+**Cek `gen` sebelum pelepasan (I-CH9)**: pelepasan hanya kalau `LiveSession.gen` **ada** dan sama dengan `gen` amplop,
+**dan** `hostKey` ≠ kunci sendiri. `gen` beda = live hilang (seperti 404), turnamen tetap di HP ini. Sesi tanpa `gen`
+(live 3.10 mode sendiri, atau kunci `gen` rusak dibuang per kunci, dba (e)) **tidak pernah** melepas: kunci host lain =
+seperti 404 (sama dengan sync 22.5.1, keputusan review CH-5), dan 403 pada permintaan bertoken host langsung pola 3.10
+tanpa GET (jebakan 22.13 #1). Sesi yang pernah punya co-host selalu ber-`gen` (R2/R9), jadi serah tetap terdeteksi.
+
+Keputusan review CH-6 (tech-lead 2026-12-13):
+- **403 → satu GET** di R5 mode sendiri (dan R9–R12, R16) hanya untuk sesi ber-`gen`; diterima sebagai jalur galat
+  (22.13 #21), bukan pelanggaran byte-sama 3.10.
+- **Undang pertama (R2, R9 + payload)**: `rev`/`meta` jawaban dipasang ke sync (22.8 "dari jawaban") selama sync belum
+  tahu `rev`, supaya ambil pertama tidak mengadopsi ulang payload undangan (yang menimpa perubahan selama undang berjalan)
+  dan commit pertama tidak jatuh ke 22.5.2 langkah 2. Undang berikutnya (R9 tanpa body): `rev` tidak disentuh
+  (co-host bisa sudah menulis), hanya ambil yang sedang jalan dibuang. Sisa risiko (co-host menulis sebelum host
+  menulis lagi → perubahan host selama undang hilang) ditutup UI: undang modal sampai hasil (CH-8), tidak ada mutasi
+  otomatis tanpa ketukan.
+- **Perubahan `coHosts` lokal di HP host** (undang berhasil, Cabut semua tanpa internet, mode sendiri karena data
+  tidak sah) membuang ambil yang sedang jalan (`_epoch`), dan `_poll` berhenti kalau peran sudah null setelah `await`:
+  amplop lama tidak boleh mengembalikan daftar co-host lama (mode bersama lagi, R5 takeover tidak dicoba).
+- **Serah**: batas 20 detik diukur dari jam (timer sejak `202`), bukan jumlah jeda; pelepasan oleh sync yang menyalip
+  ambil serah tetap = berhasil (hitungan pelepasan), bukan `gone`.
 
 **Co-host lain dan penonton**: tidak ada perubahan selain `meta` naik dan satu entri hilang dari `cohosts`; tidak ada
 toast; `T`, PIN, sesi tab tetap (19.3a langkah 23). Penonton (R3, `since` = `rev`) tidak melihat apa pun.

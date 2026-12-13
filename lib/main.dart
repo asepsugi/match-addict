@@ -7,10 +7,13 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'core/router/app_router.dart';
 import 'core/router/browser_back.dart';
 import 'core/theme/mabar_theme.dart';
+import 'features/live/co_host_session.dart';
 import 'features/live/live_host_controller.dart';
 import 'features/live/live_view_controller.dart';
+import 'features/live/shared_sync.dart';
 import 'features/schedule/tournament_controller.dart';
 import 'services/live/live_relay.dart';
+import 'services/storage/co_host_store.dart';
 import 'services/storage/tournament_store.dart';
 
 Future<void> main() async {
@@ -26,12 +29,14 @@ Future<void> main() async {
 
   // Dibuka dari link live (`#/live/KODE`): seluruh app jadi halaman penonton. Turnamen datang dari relay dan
   // simpanan Hive penonton sendiri tidak dibuka, jadi turnamennya di HP ini tidak pernah tertimpa.
-  final liveCode = LiveRelay.codeIn(Uri.base);
+  // Link co-host (`#/co/KODE-T`, logic.md 22.7) dibaca lebih dulu.
+  final coHostLink = LiveRelay.coHostIn(Uri.base);
+  final liveCode = coHostLink == null ? LiveRelay.codeIn(Uri.base) : null;
   handleBrowserBack(appRouter);
   runApp(
     ProviderScope(
       overrides: liveCode == null
-          ? [tournamentStoreProvider.overrideWithValue(await _openStore())]
+          ? await _ownOverrides(coHostLink)
           : [
               liveCodeProvider.overrideWithValue(liveCode),
               tournamentProvider.overrideWith(LiveTournamentController.new),
@@ -41,15 +46,31 @@ Future<void> main() async {
   );
 }
 
+/// App biasa, atau mode co-host kalau ada [coHostLink] dan HP ini bukan host live itu (U-CH25). Mode co-host memasang
+/// [CoHostStore] baca saja sebelum sync mulai: simpanan HP ini tidak dimuat sebagai turnamen/sesi live dan tidak ditulis.
+Future<List<Override>> _ownOverrides(({String code, String token})? coHostLink) async {
+  final box = await _openBox();
+  final store = box == null ? TournamentStore.memory() : TournamentStore(box);
+  await _finishInterruptedClaim(store);
+  if (coHostLink == null || hostsLive(store, coHostLink.code)) {
+    return [tournamentStoreProvider.overrideWithValue(store)];
+  }
+  return coHostModeOverrides(coHostLink, CoHostStore(box));
+}
+
+/// Kait boot klaim serah (logic.md 22.8a langkah 6, CH-13): `claimUndo` ada → selesaikan dulu sebelum layar pertama,
+/// di alamat biasa maupun link co-host. Belum diisi.
+Future<void> _finishInterruptedClaim(TournamentStore store) async {}
+
 /// Box Hive untuk turnamen. Kalau gagal dibuka (disk penuh, browser mode
-/// private), app tetap jalan dengan penyimpanan memori — lebih baik kehilangan
+/// private), app tetap jalan dengan penyimpanan memori (null) — lebih baik kehilangan
 /// resume daripada gagal start.
-Future<TournamentStore> _openStore() async {
+Future<Box<String>?> _openBox() async {
   try {
     await Hive.initFlutter();
-    return TournamentStore(await Hive.openBox<String>(TournamentStore.boxName));
+    return await Hive.openBox<String>(TournamentStore.boxName);
   } catch (_) {
-    return TournamentStore.memory();
+    return null;
   }
 }
 
@@ -60,6 +81,14 @@ class MabarApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Live score host hidup sepanjang app: skor dari layar mana pun, dan resume dari Beranda, ikut terkirim.
     ref.listen(liveHostProvider, (_, __) {});
+    if (ref.read(coHostLinkProvider) != null) {
+      // Mode co-host: sesi + sync (satu-satunya pengambil) hidup sepanjang app.
+      ref.listen(sharedSyncProvider, (_, __) {});
+      ref.listen(coHostSessionProvider, (_, __) {});
+    } else if (ref.read(liveCodeProvider) == null) {
+      // App biasa di tab yang pernah jadi co-host: laporkan bendera turnamen berjalan (19P); tanpa entri diam.
+      ref.listen(coHostFlagReporterProvider, (_, __) {});
+    }
     return MaterialApp.router(
       title: 'Match Addict',
       debugShowCheckedModeBanner: false,
