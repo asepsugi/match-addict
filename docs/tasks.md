@@ -1,4 +1,14 @@
-# Task — 3.11.0 Co-host (MINOR) — FASE KODE: gelombang 0–4b selesai (2026-12-13), berikutnya CH-8 ‖ CH-9 ‖ CH-10
+# Task — 3.11.0 Co-host (MINOR) — FASE KODE: gelombang 0–4b selesai (2026-12-13), gelombang 5 WIP terhenti — lihat titik henti
+
+**Titik henti 2026-12-13 (lanjut sesi baru):** `co-host-3-11` = 4b69461 bersih (CH-0b–CH-7, CH-13, CH-15, CH-17
+selesai + review). Gelombang 5 dimulai lalu terhenti (batas pemakaian): pekerjaan setengah jadi CH-8, CH-10, CH-14
+disimpan di branch lokal `wip/co-host-ch8-ch10-ch14` (45dc073) — **belum direview, belum tentu kompilasi**. Sesi
+baru: cherry-pick/ambil per task dari branch itu (atau mulai ulang task), kembalikan reformat tak terkait
+`mabar_ball.dart`/`mabar_layers.dart`, lalu review tech-lead + security per task. CH-9 menunggu CH-8
+(`showCoHostSheet`). Pertanyaan terbuka ke host (dipakai CH-9): saat klaim tertunda (baca saja), tombol Mulai
+turnamen/Lanjutkan/Mulai dari terakhir disembunyikan (usul dba) atau nonaktif berlabel "Menyerahkan…"? Butir
+desainer: frame + teks untuk host `gone` (live berhenti, HP kembali mode sendiri; keputusan review CH-5) dan catatan
+PRD 19E (byte-sama menang atas toast). Belum push, relay belum deploy.
 
 Pemilik: main session. Produk: PRD §19 (C1–C14, tabel 19.2, 19.3, 19.3a, 19.4 a–o, contoh 19A–19Q, AC-CH1–AC-CH30),
 keputusan 163–178, hi-fi 24a–24aj (spec layar `design/spec/screens/24-co-host-3-11-0.md`); frame keputusan 169–176
