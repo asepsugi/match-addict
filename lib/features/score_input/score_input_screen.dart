@@ -9,6 +9,7 @@ import '../../core/time_text.dart';
 import '../../core/widgets/mabar_controls.dart';
 import '../../core/widgets/mabar_layers.dart';
 import '../../models/models.dart';
+import '../../services/live/co_host.dart';
 import '../../services/schedule/knockout_bracket.dart';
 import '../../services/scoring/score_entry.dart';
 import '../../services/scoring/score_reset.dart';
@@ -87,7 +88,7 @@ class _ScoreInputScreenState extends ConsumerState<ScoreInputScreen> {
       destructive: true,
     );
     if (!ok || !mounted) return;
-    if (ref.read(tournamentProvider.notifier).clearScore(match.id)) context.pop();
+    if (await ref.read(tournamentProvider.notifier).clearScore(match.id) is CommitSaved && mounted) context.pop();
   }
 
   Future<void> _walkover(ActiveTournament active, MatchGame match) async {
@@ -97,7 +98,8 @@ class _ScoreInputScreenState extends ConsumerState<ScoreInputScreen> {
     switch (outcome) {
       case RemoveWalkover():
         // Dialog sudah dikonfirmasi di sheet; sheet dan papan menutup hanya kalau mutasinya benar-benar jalan.
-        if (ref.read(tournamentProvider.notifier).removeWalkover(match.id)) context.pop();
+        final removed = await ref.read(tournamentProvider.notifier).removeWalkover(match.id);
+        if (removed is CommitSaved && mounted) context.pop();
         return;
       case final WalkoverResult r:
         result = r;

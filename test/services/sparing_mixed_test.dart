@@ -9,6 +9,7 @@ import 'package:match_addict/services/storage/tournament_codec.dart';
 
 import '../hifi/screens/schedule_fixture.dart' show LoadedTournament;
 import 'sparing_mixed_property.dart';
+import 'commit_result_helper.dart';
 
 /// Mixed sparing per klub (logic.md §13.6, contoh 13B §13.11, PRD 13.4): court aktif C', prioritas per klub,
 /// pasangan sesama klub, daftar istirahat per klub = hasil Buat, Kelola pemain/court, estimasi.
@@ -411,7 +412,7 @@ void main() {
         scoreRound();
         controller.generateNextRound();
       }
-      expect(controller.withdrawPlayer('m06'), isTrue);
+      expect(wasSaved(controller.withdrawPlayer('m06')), isTrue);
       for (var r = 4; r <= 8; r++) {
         scoreRound();
         buildAndCheckPriority();
@@ -435,9 +436,9 @@ void main() {
         expect(controller.addPlayer('andi', clubId: _matcha.id), 'Andi sudah ada di PB Garuda');
 
         // Kiki keluar → Matcha tinggal Indra dan Joko (15m).
-        expect(controller.withdrawPlayer('m03'), isTrue);
+        expect(wasSaved(controller.withdrawPlayer('m03')), isTrue);
         expect(read().canWithdraw('m01'), isFalse);
-        expect(controller.withdrawPlayer('m01'), isFalse);
+        expect(wasSaved(controller.withdrawPlayer('m01')), isFalse);
         expect(read().activePlayersOfClub(_matcha.id).length, 2);
         expect(read().canWithdraw('g01'), isTrue, reason: 'PB Garuda tetap bisa dikeluarkan');
         expect(controller.addPlayer('kiki', clubId: _garuda.id), 'Kiki sudah ada — pakai "Kembalikan" di bawah');
@@ -456,7 +457,7 @@ void main() {
     test('AC-B8 AC-S12 batas total: 32 aktif → tambah dan Kembalikan ditolak; minimal total 4 tetap berlaku', () {
       controller.startIfNeeded(_config(sizedClub('g', _garuda, 16), sizedClub('m', _matcha, 16)));
       expect(controller.addPlayer('Zaki', clubId: _matcha.id), 'Maksimal 32 pemain aktif');
-      expect(controller.withdrawPlayer('m01'), isTrue);
+      expect(wasSaved(controller.withdrawPlayer('m01')), isTrue);
       expect(controller.addPlayer('Zaki', clubId: _matcha.id), isNull);
       expect(controller.reinstatePlayer('m01'), 'Maksimal 32 pemain aktif');
       _expectSaves(read());
@@ -466,9 +467,9 @@ void main() {
       controller = container.read(tournamentProvider.notifier);
       controller.startIfNeeded(_config(sizedClub('g', _garuda, 2), sizedClub('m', _matcha, 3)));
       expect(read().canWithdraw('g01'), isFalse, reason: 'PB Garuda tinggal 2');
-      expect(controller.withdrawPlayer('m01'), isTrue);
+      expect(wasSaved(controller.withdrawPlayer('m01')), isTrue);
       expect(read().canWithdraw('m02'), isFalse, reason: 'total tinggal 4');
-      expect(controller.withdrawPlayer('m02'), isFalse);
+      expect(wasSaved(controller.withdrawPlayer('m02')), isFalse);
     });
 
     test(
@@ -509,7 +510,7 @@ void main() {
       () {
         controller.startIfNeeded(_config(_garudaPlayers, _matchaPlayers));
         scoreRound();
-        expect(controller.withdrawPlayer('m06'), isTrue);
+        expect(wasSaved(controller.withdrawPlayer('m06')), isTrue);
         controller.generateNextRound();
         final before = read();
         expect(before.matchesOfRound(2).length, 2);

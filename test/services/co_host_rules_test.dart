@@ -6,6 +6,7 @@ import 'package:match_addict/models/models.dart';
 import 'package:match_addict/services/live/co_host.dart';
 import 'package:match_addict/services/live/live_relay.dart' show CoHostEntry;
 
+import 'commit_result_helper.dart';
 import 'group_knockout_fixture.dart';
 import 'player_swap_fixture.dart';
 
@@ -97,7 +98,7 @@ void main() {
         _m(4, 3, ('Indra', 'Joko'), ('Kiki', 'Lina')),
       ], config: swapConfig(courts: 3));
       container.read(tournamentProvider.notifier).state = base;
-      expect(container.read(tournamentProvider.notifier).removeCourt('c3'), isTrue);
+      expect(wasSaved(container.read(tournamentProvider.notifier).removeCourt('c3')), isTrue);
       final latest = container.read(tournamentProvider)!;
       expect(latest.matchById('m-r4-3'), isNull);
       expect(latest.courtById('c3').name, 'Court 1', reason: 'courtById jatuh ke court pertama');

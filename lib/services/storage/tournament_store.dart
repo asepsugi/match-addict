@@ -153,6 +153,17 @@ class TournamentStore {
 
   Future<void> clearClaimUndo() => _write(_claimUndoKey, null);
 
+  /// Slot aktif dikosongkan tanpa arsip (serah host, logic.md 22.8a).
+  Future<void> clearActive() => _write(_activeKey, null);
+
+  /// Slot "terakhir selesai" ditulis langsung (adopsi relay 22.4a) atau dikosongkan (null, serah host 22.8a). Bentuk
+  /// tak terbaca tidak ditulis, sama dengan [saveActive].
+  Future<void> saveLastFinished(ActiveTournament? last) async {
+    if (last == null) return _write(_lastFinishedKey, null);
+    final raw = _encodeOrNull(last);
+    if (raw != null) await _write(_lastFinishedKey, raw);
+  }
+
   /// Menutup turnamen: pindah dari slot aktif ke slot "terakhir selesai".
   /// Sesuai PRD, menutup turnamen tidak menghapus hasilnya.
   Future<void> archiveActive(ActiveTournament active) async {

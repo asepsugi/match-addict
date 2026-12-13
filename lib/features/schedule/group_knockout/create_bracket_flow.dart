@@ -6,6 +6,7 @@ import '../../../core/widgets/mabar_controls.dart';
 import '../../../core/widgets/mabar_group.dart';
 import '../../../core/widgets/mabar_layers.dart';
 import '../../../models/models.dart';
+import '../../../services/live/co_host.dart';
 import '../../../services/ranking/group_knockout_ranking.dart';
 import '../widgets/schedule_match_row.dart';
 import '../tournament_controller.dart';
@@ -44,7 +45,7 @@ Future<bool> startCreateBracket(BuildContext context, WidgetRef ref) async {
     if (seeding == null) return false;
     final ok = await showBuildBracketDialog(context, active, seeding);
     if (!context.mounted) return false;
-    if (ok) return ref.read(tournamentProvider.notifier).createBracket(picks, wildcards);
+    if (ok) return await ref.read(tournamentProvider.notifier).createBracket(picks, wildcards) is CommitSaved;
     if (!hasSheet) return false;
   }
 }

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:match_addict/features/schedule/tournament_controller.dart';
 import 'package:match_addict/models/models.dart';
 import 'package:match_addict/services/storage/tournament_codec.dart';
+import 'commit_result_helper.dart';
 
 /// Tambah/keluarkan pemain di tengah turnamen Mixed.
 
@@ -123,7 +124,7 @@ void main() {
     _playRound(controller, read);
     final playedP0 = _scheduledCounts(read())['p0'] ?? 0;
 
-    expect(controller.withdrawPlayer('p0'), isTrue);
+    expect(wasSaved(controller.withdrawPlayer('p0')), isTrue);
     for (var i = 0; i < 4; i++) {
       _playRound(controller, read);
     }
@@ -134,8 +135,8 @@ void main() {
 
   test('tidak bisa mengeluarkan pemain kalau sisa kurang dari 4', () {
     controller.startIfNeeded(_mixedConfig(5));
-    expect(controller.withdrawPlayer('p0'), isTrue);
-    expect(controller.withdrawPlayer('p1'), isFalse);
+    expect(wasSaved(controller.withdrawPlayer('p0')), isTrue);
+    expect(wasSaved(controller.withdrawPlayer('p1')), isFalse);
     expect(read().activePlayers, hasLength(4));
   });
 

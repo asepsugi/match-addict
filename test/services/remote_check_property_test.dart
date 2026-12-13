@@ -10,6 +10,7 @@ import 'package:match_addict/services/live/co_host.dart';
 import 'package:match_addict/services/storage/tournament_codec.dart';
 import 'package:match_addict/services/storage/tournament_store.dart';
 
+import 'commit_result_helper.dart';
 import 'group_knockout_fixture.dart';
 import 'sparing_score_fixture.dart';
 
@@ -150,14 +151,14 @@ final _moves = <String, _Move>{
       for (final m in c.state.matches)
         if (m.status == MatchStatus.done) m,
     ]..shuffle(c.rnd);
-    return d.any((m) => c.ctl.clearScore(m.id));
+    return d.any((m) => wasSaved(c.ctl.clearScore(m.id)));
   },
   'removeWalkover': (c) {
     final w = [
       for (final m in c.state.matches)
         if (m.status == MatchStatus.wo) m,
     ]..shuffle(c.rnd);
-    return w.any((m) => c.ctl.removeWalkover(m.id));
+    return w.any((m) => wasSaved(c.ctl.removeWalkover(m.id)));
   },
   'generateNextRound': (c) {
     if (!c.state.config.mode.isEndless) return false;
@@ -182,11 +183,11 @@ final _moves = <String, _Move>{
     ];
     if (resting.isEmpty || p.isEmpty) return false;
     final m = c.pick(p);
-    return c.ctl.swapPlayer(
+    return wasSaved(c.ctl.swapPlayer(
       matchId: m.id,
       outId: c.pick([...m.pair1.playerIds, ...m.pair2.playerIds]),
       inId: c.pick(resting),
-    );
+    ));
   },
   'createBracket': (c) {
     if (!c.state.config.isGroupKnockout || c.state.hasBracket) return false;
@@ -201,19 +202,19 @@ final _moves = <String, _Move>{
         first ? SetScore(side1: 6, side2: max(0, lose)) : SetScore(side1: max(0, lose), side2: 6),
       ]);
     }
-    return c.ctl.createBracket();
+    return wasSaved(c.ctl.createBracket());
   },
   'setPlayoffFormat': (c) {
     if (!c.state.hasBracket) return false;
     final round = c.pick([KnockoutRound.semifinal, KnockoutRound.finalRound]);
     final before = c.state.config.groupKnockout!.formats[round];
     final next = c.pick([const ScoreFormat(ScoringMethod.raceTo, 4), const ScoreFormat(ScoringMethod.raceTo, 9)]);
-    return c.ctl.setPlayoffFormat(round, next) && c.state.config.groupKnockout!.formats[round] != before;
+    return wasSaved(c.ctl.setPlayoffFormat(round, next)) && c.state.config.groupKnockout!.formats[round] != before;
   },
   'setThirdPlace': (c) {
     if (!c.state.hasBracket) return false;
     final before = c.state.config.groupKnockout!.thirdPlace;
-    return c.ctl.setThirdPlace(!before) && c.state.config.groupKnockout!.thirdPlace != before;
+    return wasSaved(c.ctl.setThirdPlace(!before)) && c.state.config.groupKnockout!.thirdPlace != before;
   },
   'addPlayer': (c) {
     final before = c.state.config.players.length;
@@ -224,7 +225,7 @@ final _moves = <String, _Move>{
   'withdrawPlayer': (c) {
     final s = c.state;
     if (s.activePlayers.isEmpty) return false;
-    return c.ctl.withdrawPlayer(c.pick(s.activePlayers).id);
+    return wasSaved(c.ctl.withdrawPlayer(c.pick(s.activePlayers).id));
   },
   'reinstatePlayer': (c) {
     final w = c.state.withdrawnPlayerIds.toList();
@@ -244,7 +245,7 @@ final _moves = <String, _Move>{
     );
     return c.state.courtById(court.id).name != court.name;
   },
-  'removeCourt': (c) => c.ctl.removeCourt(c.pick(c.state.config.courts).id),
+  'removeCourt': (c) => wasSaved(c.ctl.removeCourt(c.pick(c.state.config.courts).id)),
   'resume': (c) {
     final s = c.state;
     if (!s.config.mode.isEndless || !s.canResume(c.now)) return false;

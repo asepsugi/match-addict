@@ -10,6 +10,7 @@ import 'package:match_addict/services/storage/tournament_store.dart';
 
 import '../hifi/screens/group_playoff_fixture.dart';
 import '../hifi/screens/schedule_fixture.dart' show LoadedTournament;
+import 'commit_result_helper.dart';
 
 /// Controller + provider Grup + Gugur (GG-4; logic.md §18.8, 18.10, 18.12 #2 #6 #7) dan fixture golden bersama.
 /// 3.10.0 Group - Playoff (GP-5; logic.md §21.5, 21.6, 21.10, 21.12 #1 #3 #6): 16G, 16G-iii, 16H, 16G-akhir, 32 pemain,
@@ -104,10 +105,10 @@ void main() {
     expect(read().isFinal(ggStart), isFalse);
     expect(read().canAddRounds, isFalse);
 
-    expect(controller().createBracket(), isTrue);
+    expect(wasSaved(controller().createBracket()), isTrue);
     expect(_shape(read()), _shape(gg21a()));
     expect(read().canCreateBracket, isFalse);
-    expect(controller().createBracket(), isFalse, reason: 'bagan hanya sekali');
+    expect(wasSaved(controller().createBracket()), isFalse, reason: 'bagan hanya sekali');
     expect(read().sides('SF1'), 'Andi–Maya');
     expect(read().sides('SF2'), 'Indra–Citra');
     expect(read().sides('F'), '?–?');
@@ -200,20 +201,20 @@ void main() {
     reopen(loaded: gg20h(), now: at20e);
     final before = read();
     expect(before.canCreateBracket, isTrue);
-    expect(controller().createBracket(), isFalse);
+    expect(wasSaved(controller().createBracket()), isFalse);
     expect(
-      controller().createBracket({
+      wasSaved(controller().createBracket({
         0: ['Andi'],
-      }),
+      })),
       isFalse,
       reason: 'bukan kandidat',
     );
     expect(identical(read(), before), isTrue);
 
     expect(
-      controller().createBracket({
+      wasSaved(controller().createBracket({
         0: ['Eko'],
-      }),
+      })),
       isTrue,
     );
     expect(read().sides('SF1'), 'Andi–Maya');
@@ -223,16 +224,16 @@ void main() {
   test('20l: seri tiga di #1 → host memilih A1 lalu A2', () {
     reopen(loaded: gg20l(), now: at20e);
     expect(
-      controller().createBracket({
+      wasSaved(controller().createBracket({
         0: ['Eko'],
-      }),
+      })),
       isFalse,
       reason: 'perlu dua ketukan',
     );
     expect(
-      controller().createBracket({
+      wasSaved(controller().createBracket({
         0: ['Eko', 'Andi'],
-      }),
+      })),
       isTrue,
     );
     expect(read().sides('SF1'), 'Eko–Maya');
@@ -374,7 +375,7 @@ void main() {
     final before = read();
     controller().generateNextRound();
     expect(identical(read(), before), isTrue);
-    expect(controller().withdrawPlayer(before.config.players.first.id), isFalse);
+    expect(wasSaved(controller().withdrawPlayer(before.config.players.first.id)), isFalse);
     expect(identical(read(), before), isTrue);
   });
 
@@ -416,8 +417,8 @@ void main() {
       expect([for (final r in plan.champions) r.pairId], ['Andi', 'Qori', 'Indra']);
       expect([for (final r in plan.candidates) '${r.pairId} ${r.qualified}'], ['Eko true', 'Kiki true', 'Umar false']);
       expect(plan.pick, isNull);
-      expect(controller().createBracket(const {}, const ['Eko']), isFalse, reason: 'tanpa WildcardPick');
-      expect(controller().createBracket(), isTrue);
+      expect(wasSaved(controller().createBracket(const {}, const ['Eko'])), isFalse, reason: 'tanpa WildcardPick');
+      expect(wasSaved(controller().createBracket()), isTrue);
       expect(_shape(read()), _shape(bracket16G()));
       expect(read().config.groupKnockout!.wildcards, ['Eko', 'Kiki']);
       expect(['PF1', 'PF2', 'PF3', 'PF4'].map(read().sides), ['Andi–Kiki', 'Sari–Maya', 'Qori–Eko', 'Indra–Citra']);
@@ -432,11 +433,11 @@ void main() {
       expect(plan.pick?.candidates, ['Kiki', 'Umar']);
       expect(plan.seeding, isNull);
       final before = read();
-      expect(controller().createBracket(), isFalse);
-      expect(controller().createBracket(const {}, const ['Kiki', 'Umar']), isFalse);
-      expect(controller().createBracket(const {}, const ['Eko']), isFalse, reason: 'bukan kandidat seri');
+      expect(wasSaved(controller().createBracket()), isFalse);
+      expect(wasSaved(controller().createBracket(const {}, const ['Kiki', 'Umar'])), isFalse);
+      expect(wasSaved(controller().createBracket(const {}, const ['Eko'])), isFalse, reason: 'bukan kandidat seri');
       expect(identical(read(), before), isTrue);
-      expect(controller().createBracket(const {}, const ['Umar']), isTrue);
+      expect(wasSaved(controller().createBracket(const {}, const ['Umar'])), isTrue);
       expect(_shape(read()), _shape(groups16G(qoriUmar: 3).withBracket(seeding16GIII)));
       expect(read().config.groupKnockout!.wildcards, ['Eko', 'Umar']);
       expect(read().sides('PF1'), 'Andi–Umar');
@@ -448,7 +449,7 @@ void main() {
       final plan = container.read(seedingPlanProvider(const BracketPicks()))!;
       expect(plan.pick?.need, 2);
       expect(plan.pick?.candidates, ['Eko', 'Kiki', 'Umar']);
-      expect(controller().createBracket(const {}, const ['Umar', 'Eko']), isTrue);
+      expect(wasSaved(controller().createBracket(const {}, const ['Umar', 'Eko'])), isTrue);
       expect(read().config.groupKnockout!.wildcards, ['Eko', 'Umar']);
     });
 
@@ -456,7 +457,7 @@ void main() {
       reopen(loaded: bracket16G());
       final built = read();
       // QF Race to 4 → 5: boleh; wildcards dan pasangan tetap (21.12 #1).
-      expect(controller().setPlayoffFormat(qf, raceTo5), isTrue);
+      expect(wasSaved(controller().setPlayoffFormat(qf, raceTo5)), isTrue);
       expect(read().config.groupKnockout!.formats[qf], raceTo5);
       expect(read().config.groupKnockout!.wildcards, ['Eko', 'Kiki']);
       expect(read().config.formatFor(read().byCode('PF1')).label, 'Race to 5');
@@ -466,23 +467,23 @@ void main() {
       expect(lock(qf), 'QF1 ada skor');
       expect([lock(sf), lock(j3), lock(fin)], [null, null, null]);
       final locked = read();
-      expect(controller().setPlayoffFormat(qf, raceTo4), isFalse);
+      expect(wasSaved(controller().setPlayoffFormat(qf, raceTo4)), isFalse);
       expect(identical(read(), locked), isTrue);
       // Kosongkan QF1 → terbuka lagi (16H).
-      expect(controller().clearScore(idOf('PF1')), isTrue);
+      expect(wasSaved(controller().clearScore(idOf('PF1'))), isTrue);
       expect(lock(qf), isNull);
-      expect(controller().setPlayoffFormat(qf, raceTo4), isTrue);
+      expect(wasSaved(controller().setPlayoffFormat(qf, raceTo4)), isTrue);
       // Best of 4 ditolak, 5 boleh.
-      expect(controller().setPlayoffFormat(sf, const ScoreFormat(ScoringMethod.bestOf, 4)), isFalse);
-      expect(controller().setPlayoffFormat(sf, const ScoreFormat(ScoringMethod.bestOf, 5)), isTrue);
-      expect(controller().setPlayoffFormat(sf, raceTo5), isTrue);
+      expect(wasSaved(controller().setPlayoffFormat(sf, const ScoreFormat(ScoringMethod.bestOf, 4))), isFalse);
+      expect(wasSaved(controller().setPlayoffFormat(sf, const ScoreFormat(ScoringMethod.bestOf, 5))), isTrue);
+      expect(wasSaved(controller().setPlayoffFormat(sf, raceTo5)), isTrue);
       // Juara 3 mati (2 court) → R16 hanya Final C1, 16 round, 25 match; nyala lagi = semula.
-      expect(controller().setThirdPlace(false), isTrue);
+      expect(wasSaved(controller().setThirdPlace(false)), isTrue);
       expect(read().matchesOfRound(16).map((m) => '${m.phase?.code} ${m.courtId}'), ['F c1']);
       expect(read().roundCount, 16);
       expect(read().matches, hasLength(25));
       expect(read().config.groupKnockout!.wildcards, ['Eko', 'Kiki']);
-      expect(controller().setThirdPlace(true), isTrue);
+      expect(wasSaved(controller().setThirdPlace(true)), isTrue);
       expect(_shape(read()), _shape(built));
       // 16G-akhir sampai Final: Final berskor → Juara 3 Ada/Tidak ada terkunci, formatnya masih boleh (23q, 23r).
       for (final (code, a, b) in [
@@ -501,13 +502,13 @@ void main() {
       expect(lock(qf), 'QF1–4 ada skor');
       expect(lock(sf), 'SF1–2 ada skor');
       expect(lock(fin), 'Final ada skor');
-      expect(controller().setThirdPlace(false), isFalse);
-      expect(controller().setPlayoffFormat(j3, raceTo4), isTrue);
+      expect(wasSaved(controller().setThirdPlace(false)), isFalse);
+      expect(wasSaved(controller().setPlayoffFormat(j3, raceTo4)), isTrue);
       // Diakhiri → semua terkunci.
       controller().finishNow();
       final finished = read();
-      expect(controller().setPlayoffFormat(j3, raceTo5), isFalse);
-      expect(controller().setThirdPlace(false), isFalse);
+      expect(wasSaved(controller().setPlayoffFormat(j3, raceTo5)), isFalse);
+      expect(wasSaved(controller().setThirdPlace(false)), isFalse);
       expect(identical(read(), finished), isTrue);
       expect(container.read(playoffLocksProvider)!.formats.values, everyElement(PlayoffFormat.finished));
     });
@@ -515,10 +516,10 @@ void main() {
     test('AC-G28 16H 1 court: Juara 3 mati → Final R25, 25 round; nyala → R25 Juara 3, R26 Final', () {
       reopen(loaded: bracket16G(courts: 1));
       expect(read().roundCount, 26);
-      expect(controller().setThirdPlace(false), isTrue);
+      expect(wasSaved(controller().setThirdPlace(false)), isTrue);
       expect(read().byCode('F').roundNumber, 25);
       expect(read().roundCount, 25);
-      expect(controller().setThirdPlace(true), isTrue);
+      expect(wasSaved(controller().setThirdPlace(true)), isTrue);
       expect([read().byCode('J3').roundNumber, read().byCode('F').roundNumber], [25, 26]);
       expect(_shape(read()), _shape(bracket16G(courts: 1)));
     });
@@ -526,10 +527,10 @@ void main() {
     test('16H sebelum bagan: Juara 3 mati hanya config, pratinjau ikut (23n)', () {
       reopen(loaded: groups16G());
       expect(container.read(bracketPreviewProvider), hasLength(8));
-      expect(controller().setThirdPlace(false), isTrue);
+      expect(wasSaved(controller().setThirdPlace(false)), isTrue);
       expect(container.read(bracketPreviewProvider), hasLength(7));
       expect(_shape(read()), _shape(groups16G()));
-      expect(controller().createBracket(), isTrue);
+      expect(wasSaved(controller().createBracket()), isTrue);
       expect(_shape(read()), _shape(bracket16G(thirdPlace: false)));
     });
 
@@ -577,15 +578,15 @@ void main() {
           final resumed = read();
           final c0 = resumed.config;
           if (resumed.hasBracket) {
-            expect(controller().setPlayoffFormat(qf, raceTo5), isTrue);
+            expect(wasSaved(controller().setPlayoffFormat(qf, raceTo5)), isTrue);
             final c1 = read().config;
-            expect(controller().setThirdPlace(false), isTrue);
+            expect(wasSaved(controller().setThirdPlace(false)), isTrue);
             final changed = read();
             // Config antara (sesudah ubah format, sebelum juara 3) juga milik turnamen ini.
             controller().startIfNeeded(c1);
             expect(identical(read(), changed), isTrue);
           } else {
-            expect(controller().createBracket(), isTrue);
+            expect(wasSaved(controller().createBracket()), isTrue);
           }
           final changed = read();
           // Layar Jadwal yang dibuka dari Beranda sebelum perubahan masih memegang config resume.
@@ -609,7 +610,7 @@ void main() {
         await store.saveActive(saved);
         reopen();
         expect(_shape(read()), _shape(saved));
-        expect(controller().createBracket(), isTrue);
+        expect(wasSaved(controller().createBracket()), isTrue);
         expect(read().config.groupKnockout!.wildcards, isEmpty);
         for (final code in codes) {
           ko(code, 6, 3);
@@ -633,7 +634,7 @@ void main() {
         }
       }
       expect(_shape(read()), _shape(groups32()));
-      expect(controller().createBracket(), isTrue);
+      expect(wasSaved(controller().createBracket()), isTrue);
       expect(_shape(read()), _shape(groups32().bracket(q32)));
       expect(['PF1', 'PF2', 'PF3', 'PF4'].map(read().sides), ['Andi–Maya', 'Eko–Gina', 'Citra–Kiki', 'Indra–Vina']);
       expect(

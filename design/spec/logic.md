@@ -3052,7 +3052,19 @@ Bentuk nyata CH-3 (review tech-lead 2026-12-10): `CommitAction.score(matchId, op
 mengisinya di CH-10). `retry` = kelas `ConflictRetry`. **Test lama (CH-4)**: ±67 tempat di `test/**` (dan
 `remote_check_property_test.dart`) memakai nilai balik `bool` mutator; dengan `Future<CommitResult>` hanya **cek nilai
 balik itu** yang boleh diubah, mekanis lewat satu helper test yang membaca `SynchronousFuture` secara sinkron
-(`saved(f)` ≙ `isTrue` lama, `invalid` ≙ `isFalse`). Cek state, data test, dan golden tidak diubah (AC-CH1 tetap).
+(`wasSaved(f)` di `test/services/commit_result_helper.dart`: `true` ≙ `isTrue` lama). Cek state, data test, dan golden
+tidak diubah (AC-CH1 tetap).
+
+Keputusan review CH-4 (tech-lead 2026-12-13):
+- `submitScore`/`markWalkover`/`clearScore`/`removeWalkover` dengan id yang tidak ada → `invalid` tanpa `state =` (3.10
+  menulis state yang sama; tidak terlihat pengguna). Mutator yang menghasilkan objek yang sama (`_setIfValid`,
+  `identical`) → `saved` tanpa `_commit` dan tanpa tulisan relay.
+- `startIfNeeded` membuat round 1 Mixed/Mexicano **tanpa** `_commit` (pembangun round bersama dengan
+  `generateNextRound`, lalu `state =`): turnamen baru tidak pernah ditulis ke relay live lain.
+- `addPlayer`/`reinstatePlayer` (pesan validasi) → `Future<({String? error, CommitResult result})>`, `error` non-null ⇒
+  `result` = `invalid`; satu jalur validasi di controller. Dikerjakan **CH-10** (layar Kelola pemain menunggu hasil
+  sebelum menutup); sampai itu nilai balik commit dibuang, aman karena mode bersama belum bisa aktif. Test lama yang
+  membaca pesannya diubah mekanis lewat helper yang sama (`.error`).
 
 ### 22.4a Turnamen di slot terakhir dalam mode bersama (19.4 n, U-CH20)
 
