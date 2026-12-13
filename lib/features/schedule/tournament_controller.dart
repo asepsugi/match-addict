@@ -378,7 +378,8 @@ class TournamentController extends Notifier<ActiveTournament?> {
   /// relay lewat `sharedSyncProvider`; `state` baru berubah kalau diterima (I-CH1). [base] = turnamen yang diubah kalau
   /// bukan `state` (Lanjutkan dari slot terakhir).
   Future<CommitResult> _commit(ActiveTournament next, CommitAction action, {ActiveTournament? base}) {
-    if (!ref.read(sharedSyncProvider)) {
+    // Mode bersama hanya untuk turnamen yang diikuti sync (`LiveSession.tournamentId`); turnamen lain tetap mode sendiri.
+    if (!ref.read(sharedSyncProvider) || !ref.read(sharedSyncProvider.notifier).covers(next.tournament.id)) {
       state = next;
       return SynchronousFuture(CommitResult.saved);
     }

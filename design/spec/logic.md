@@ -3145,6 +3145,26 @@ co-host → host di tempat (`becomeHost`, 22.8a) tanpa membuang `rev`/`meta`.
 (`KnockoutPhase`: "QF1", "SF1"; Final/Juara 3 = `tabLabel`) — pakai helper label yang sudah dipakai Input Skor/dialog
 GU11, jangan membuat yang kedua.
 
+Keputusan review CH-5 (tech-lead 2026-12-13):
+- **Data tidak sah ditemukan di tengah commit** (amplop 412, ambil dasar langkah 2, atau GET sesudah 403) → HP host
+  kembali ke mode sendiri persis 22.5.3, dan commit menjawab `stale(ConflictOutcome.after(action, base, base))`
+  (skor: `keepOpen` "simpan lagi"; lainnya `retry`). Perubahan pengguna tidak hilang: ulangannya tersimpan lokal (mode
+  sendiri) dan ikut kiriman takeover. Berlaku di **semua** jalur commit yang memproses amplop, termasuk 403.
+- **Host**: 403 + `hostKey` lain → kait pelepasan (CH-6) lalu `gone`; 403 dengan `gen`/`hostKey` sama → sesi null
+  (pola 3.10) lalu `gone`; 404 / `gen` lain → sesi null, `gone`. Di HP host `gone` berarti "live berhenti, HP ini
+  sudah mode sendiri": layar (CH-10) membiarkan isian, ketuk lagi tersimpan lokal.
+- Penolakan relay yang tidak ada di 22.5.2 langkah 6 (400, `409 full`/`notReady`/…) → `invalid`.
+- **19E vs aturan byte-sama**: kalau isian Rina byte-sama dengan tulisan Budi dan Rina mengetuk lagi **sebelum** satu
+  ambil pun berhasil, 412 membawa payload yang sama → `saved` tanpa toast (langkah 5 menang: data relay = isian Rina,
+  tidak ada yang hilang). Toast "Court 1 sudah diubah di HP lain" PRD 19E berlaku saat ambil sudah mengadopsi v56
+  (cek `openedAs`, tanpa `PUT`) atau isiannya beda. Test AC-CH8 19E memakai satu ambil setelah online.
+- `covers(id)` = true selama turnamen yang diikuti belum diketahui (hanya co-host sebelum adopsi pertama; commit lalu
+  lewat langkah 2). Host selalu tahu (`LiveSession.tournamentId`); turnamen lain di HP host tetap mode sendiri.
+- Kait: `onHandover` sekali per nilai `meta`; `onHostKeyChanged` dipanggil **setiap** ambil/commit yang melihat
+  `hostKey` lain sampai sesi null → isi CH-6 wajib idempoten dan me-null-kan sesi lebih dulu (jebakan #19).
+- `liveSessionProvider` = satu-satunya pemilik `LiveSession` (Hive `live`); CH-6/CH-13 menulis `coHosts`,
+  `takeover`, `claim` lewat dia, bukan `saveLive` langsung.
+
 #### 22.5.3 Decode ketat + cek sempit payload relay (C13, keputusan 169, 19.13, `docs/security.md`)
 
 Sampai 3.10 HP host tidak pernah membaca relay; sekarang ia menyimpan hasilnya ke Hive. Urutan, gagal di mana pun =

@@ -205,7 +205,7 @@ class LiveEnvelope {
       final hostKey = j['hostKey'];
       final payload = j['payload'];
       final cohosts = j['cohosts'];
-      if (rev is! int || rev < 1 || meta is! int || meta < 0 || at is! int) _bad();
+      if (rev is! int || rev < 1 || meta is! int || meta < 0 || !_validAt(at)) _bad();
       if (gen != null && !(gen is String && _hex16.hasMatch(gen))) _bad();
       if (by is! int || by < 0 || by > 2) _bad();
       if (hostApp != null && !_validVersion(hostApp)) _bad();
@@ -273,6 +273,10 @@ class LiveEnvelope {
 
   static Never _bad() => throw const LiveRelayException(502);
 }
+
+/// Jam relay (ms) dalam rentang `DateTime` (±8,64·10¹⁵): di luar itu `DateTime.fromMillisecondsSinceEpoch` melempar
+/// (security #4).
+bool _validAt(Object? v) => v is int && v >= 0 && v <= 8640000000000000;
 
 bool _validVersion(Object? v) => v is String && v.length <= 20 && _version.hasMatch(v);
 
@@ -467,7 +471,8 @@ class LiveRelay {
         .timeout(_timeout);
     if (res.statusCode == 200) {
       final json = _obj(_decode(res));
-      return LiveOk((rev: _int(json['rev'], min: 1), at: _int(json['at'])));
+      final at = json['at'];
+      return LiveOk((rev: _int(json['rev'], min: 1), at: _validAt(at) ? at as int : LiveEnvelope._bad()));
     }
     return _failure(res);
   }

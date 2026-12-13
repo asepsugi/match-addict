@@ -64,6 +64,9 @@ class FakeRelay {
   /// Undangan berikutnya (token `T` 20 huruf + PIN); kosong = dibuat deterministik.
   final nextInvites = <({String token, String pin})>[];
 
+  /// Kode live R1/R2 berikutnya (fixture 19.7: `K7M2QX`); kosong = dibuat deterministik.
+  final nextCodes = <String>[];
+
   static const maxBytes = 256 * 1024;
   static const smallBytes = 512;
   static const sessionLife = Duration(hours: 24);
@@ -335,7 +338,7 @@ class FakeRelay {
   http.Response _create(http.Request req) {
     final cohost = req.url.queryParameters['cohost'] == '1';
     if (!_validPayload(req.body)) return _empty(400);
-    final code = 'K7Q2M${'XYZ23456789ABCDEFGHJKMNPQRSTUVW'[_created++]}';
+    final code = nextCodes.isNotEmpty ? nextCodes.removeAt(0) : 'K7Q2M${'XYZ23456789ABCDEFGHJKMNPQRSTUVW'[_created++]}';
     final made = _make(code, req.body, invite: cohost);
     final inv = made.invite;
     return _json({
