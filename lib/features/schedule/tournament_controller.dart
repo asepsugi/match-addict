@@ -18,6 +18,7 @@ import '../../services/schedule/sparing_fixed_generator.dart';
 import '../../services/scoring/score_reset.dart';
 import '../../services/storage/last_settings.dart';
 import '../../services/storage/tournament_codec.dart';
+import '../../services/storage/tournament_limits.dart';
 import '../../services/storage/tournament_store.dart';
 
 /// Penyimpanan turnamen di device. Di-override di `main()` dengan box Hive yang
@@ -193,6 +194,8 @@ class TournamentController extends Notifier<ActiveTournament?> {
     assert(validClub, 'Pemain baru turnamen sparing wajib salah satu klub turnamen (AC-S12, S1).');
     if (!validClub) return 'Pilih klub';
 
+    // Tombol Tambah mati di batas ini (A-7); penjaga ini hanya pengaman, tanpa teks baru.
+    if (current.config.players.length >= TournamentLimits.maxPlayersToAdd) return null;
     final name = PlayerNameParser.parse(rawName).names.firstOrNull;
     if (name == null) return 'Nama tidak boleh kosong';
     final taken = current.config.players.where((p) => p.name.toLowerCase() == name.toLowerCase());
@@ -255,7 +258,7 @@ class TournamentController extends Notifier<ActiveTournament?> {
     final now = ref.read(clockProvider)();
     final court = current.newCourt(
       id: const Uuid().v4(),
-      name: name,
+      name: TournamentLimits.clip(name.trim(), Court.maxNameLength).trimRight(),
       colorIndex: colorIndex,
       bookingMinutes: bookingMinutes,
       now: now,
@@ -269,6 +272,7 @@ class TournamentController extends Notifier<ActiveTournament?> {
     final current = state;
     if (current == null || !current.canManageCourts) return;
     final now = ref.read(clockProvider)();
+    court = court.copyWith(name: TournamentLimits.clip(court.name, Court.maxNameLength).trimRight());
     final before = current.courtById(court.id);
     final wasAvailable = current.remainingBookingMinutes(before, now) >= current.config.matchDurationMinutes;
     _placeCourt(current.withCourt(court), court.id, now, wasAvailable: wasAvailable);
@@ -499,7 +503,9 @@ class TournamentController extends Notifier<ActiveTournament?> {
   /// `config.players`, pemain yang tidak dipasangkan tidak ikut round tambahan tapi skornya tetap.
   void addRounds(Map<String, int> extraMinutes, {List<Pair>? pairs, List<Player> newPlayers = const []}) {
     final current = state;
-    if (current == null || !current.canAddRounds) return;
+    if (current == null || !current.canAddRounds || current.config.players.length >= TournamentLimits.maxPlayersToAdd) {
+      return;
+    }
     final now = ref.read(clockProvider)();
     // Pemain baru masuk config dulu: klub pasangan sparing dibaca dari anggotanya.
     final config = current.config.copyWith(
@@ -528,6 +534,8 @@ class TournamentController extends Notifier<ActiveTournament?> {
     }
     // Fit 0 (tidak ada court yang muat satu round): keadaan sah, tidak ada yang dibuat.
     if (added.isEmpty) return;
+    // Putaran penuh bisa melewati round 1000 (payload buatan): round itu tidak terbaca lagi, jadi jangan ditulis.
+    if (added.any((m) => m.roundNumber > TournamentConfig.maxRoundNumber)) return;
 
     final courts = [
       for (final c in current.config.courts)

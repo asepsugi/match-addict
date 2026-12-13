@@ -106,3 +106,11 @@ plugin, tanpa native). Syarat sebelum merge CH-8:
   CH-8).
 - Naik versi berikutnya = vetting ulang.
 
+### Dependensi `crypto` (CH-2, 2026-12-13)
+
+SHA-256 untuk `hostKey`, `tokenHash` R17, dan FakeRelay memakai `package:crypto` (dart-lang), bukan tulisan tangan:
+salah hash di web = host melepas turnamennya sendiri atau klaim terkunci. Paket sudah ada di graf runtime lewat `hive`
+dan `uuid` (tanpa kode/pemasok baru); kini dependensi langsung yang dipatok **persis** `crypto: 3.0.7`, sha256
+`pubspec.lock` `c8ea0233063ba03258fbcf2ca4d6dadfefe14f02fab57702265467a19f27fadf`. Vektor test 64 hex dari
+`shasum -a 256` di `test/services/live_relay_test.dart`. Naik versi = vetting ulang.
+

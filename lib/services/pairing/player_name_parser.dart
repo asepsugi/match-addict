@@ -1,4 +1,5 @@
 import '../../models/models.dart';
+import '../storage/tournament_limits.dart';
 
 /// Parser input textarea nama peserta.
 /// Membersihkan nomor urut (1., 2), 03 -), bullet (-, *, •), whitespace,
@@ -40,7 +41,8 @@ class PlayerNameParser {
     result = result.trim();
     // Collapse multiple whitespace ke single space
     result = result.replaceAll(RegExp(r'\s+'), ' ');
-    return result;
+    // Satu baris tempel tanpa batas bisa berisi paragraf; simpanan menolak nama > 1000 unit (logic.md 22.5.4).
+    return TournamentLimits.clip(result, Player.maxNameLength).trimRight();
   }
 }
 

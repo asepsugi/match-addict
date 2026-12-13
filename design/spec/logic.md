@@ -3047,6 +3047,13 @@ handed, declined}` — tanpa `until`, `hash`, `pinHash`, `fails`, `sess`. `gen` 
 `busy` (I-CH2) · `stale(ConflictOutcome)` · `offline` · `tooLarge` · `revoked` · `dead` · `needPin` ·
 `versionMismatch` · `gone`.
 
+Bentuk nyata CH-3 (review tech-lead 2026-12-10): `CommitAction.score(matchId, openedAs)` mewajibkan `openedAs`; mutator
+(CH-4) mengisinya dari `state.matchById(id)` kalau layar tidak mengoper (cek sebelum kirim lalu selalu lolos; layar
+mengisinya di CH-10). `retry` = kelas `ConflictRetry`. **Test lama (CH-4)**: ±67 tempat di `test/**` (dan
+`remote_check_property_test.dart`) memakai nilai balik `bool` mutator; dengan `Future<CommitResult>` hanya **cek nilai
+balik itu** yang boleh diubah, mekanis lewat satu helper test yang membaca `SynchronousFuture` secara sinkron
+(`saved(f)` ≙ `isTrue` lama, `invalid` ≙ `isFalse`). Cek state, data test, dan golden tidak diubah (AC-CH1 tetap).
+
 ### 22.4a Turnamen di slot terakhir dalam mode bersama (19.4 n, U-CH20)
 
 - Selesai di Bagikan (`close()`, hanya host) tidak mencabut co-host. `tournamentProvider` jadi null, turnamen pindah ke
@@ -3101,7 +3108,7 @@ co-host → host di tempat (`becomeHost`, 22.8a) tanpa membuang `rev`/`meta`.
 4. `200 {rev, at}` → `rev` baru, `adoptRemote(next)` (atau `adoptArchived`, 22.4a), `saved`.
 5. `412` amplop → decode + cek (22.5.3) → **kalau `payload` byte-sama dengan payload yang dikirim** (tulisan
    sebelumnya ternyata sampai walau balasannya hilang) → adopsi, `saved`. Selain itu adopsi lalu
-   `stale(ConflictOutcome.after(action, latest))`.
+   `stale(ConflictOutcome.after(action, latest, base))`.
 6. Co-host: `403 revoked` → `revoked`; `403 dead` → `dead`; `401 pin` (sesi tab terbuang, 22.2) → `needPin` (layar PIN
    lagi, isian hilang). Host: `403` → satu `GET`; `hostKey` lain → pelepasan 22.8a; selain itu sesi live mati (pola
    3.10) → mode sendiri. `404` → `gone`. `409 version` → `versionMismatch`. `409 tournament` → baca saja seperti
@@ -3109,7 +3116,7 @@ co-host → host di tempat (`becomeHost`, 22.8a) tanpa membuang `rev`/`meta`.
    `offline`; **tidak** ada kirim ulang otomatis (C4).
 7. Hasil pengambilan berkala yang **dimulai** sebelum commit selesai dibuang (nomor urut permintaan), I-CH2.
 
-`ConflictOutcome.after(action, latest)` (murni, 19.4 a):
+`ConflictOutcome.after(action, latest, base)` (murni, 19.4 a):
 
 | Aksi | Keadaan di `latest` | Hasil | Teks (frame) |
 |---|---|---|---|
@@ -3120,7 +3127,9 @@ co-host → host di tempat (`becomeHost`, 22.8a) tanpa membuang `rev`/`meta`.
 | `other` (termasuk Akhiri, Lanjutkan, Kelola pemain/court, Tambah jam, Tambah round, Format playoff) | – | `retry` — sheet/dialog tertutup | "Data diperbarui · ulangi" (24aa) |
 
 `matchUnchanged(a, b)` = status, skor per set, pihak kalah WO + alasan WO, dan id pemain kedua sisi sama (tukar pemain
-= berubah). `label` = nama court match di `latest` (atau `openedAs` kalau hilang); match gugur = kode UI babak
+= berubah). `label` = nama court match di `latest`; match hilang dari `latest` → label `openedAs` dibaca dari `base`
+(turnamen saat commit dimulai), karena Hapus court membuang match **dan** court-nya dari `latest`
+(`ConflictOutcome.after(action, latest, base)`, keputusan review CH-3 2026-12-10); match gugur = kode UI babak
 (`KnockoutPhase`: "QF1", "SF1"; Final/Juara 3 = `tabLabel`) — pakai helper label yang sudah dipakai Input Skor/dialog
 GU11, jangan membuat yang kedua.
 
@@ -3144,6 +3153,13 @@ Fungsi murni `RemoteCheck.verdict(current, payload, appVersion)` → `ok(decoded
 `lib/services/live/co_host.dart` (langkah 2–5; langkah 1 di `LiveRelay`). Berlaku untuk **setiap** versi yang
 diadopsi HP host (200, 412), tanpa melihat `by`. **Tidak** ada pemeriksaan isi lain (keputusan 169): pemain, court,
 config, `isFinished`, `bye`, round boleh berubah. `HostOwnedGuard` dan `hostOwnedKey` dari spec awal **tidak dibuat**.
+
+Bentuk nyata (review tech-lead 2026-12-10): `RemoteCheck.verdict(current?, payload, appVersion, {tournamentId})`;
+`current` null (klaim serah 22.8a langkah 2) = langkah 5 dilewati; `tournamentId` bawaan = id `current`. Langkah 1
+(`LiveEnvelope.decode`) menerima `hostApp: null` (DO yang belum menerima payload ber-versi sah, CH-1 pilihan 3); R7
+lalu menjawab `409 tournament`, jadi tidak ada tulisan co-host yang lolos tanpa `hostApp`. `LiveRelay.fetch` mendecode
+ketat hanya kalau `meta` atau `strict: true` dioper (penonton 3.10 tidak berubah); boot 22.8a langkah 6 dan 22.8b
+memanggil dengan `strict: true`.
 
 Langkah 2–5 gagal di HP host = data tidak sah (19.4 k, 19N): tidak diadopsi, tidak disimpan, `state` tetap pada versi
 sah terakhir, `LiveSession.coHosts = []` (mode sendiri), toast **"Co-host dicabut · perubahan tidak sah"** (keputusan
@@ -3180,7 +3196,17 @@ tidak pernah ditulis penulis sah mana pun, jadi diperlakukan **rusak** (decode n
 | `startMinute` per court | > 52.560.000 (100 tahun) atau < 0 | `elapsedMinutes(now)` = menit sejak `createdAt`, ≥ 0; turnamen berumur > 1 tahun atau jam HP salah saat dibuat **sah** (karena itu tidak ada batas gabungan `startMinute + booking`) | – (tidak tercapai) |
 | `matchDurationMinutes` | di luar 1..1440 | satu penulis sejak 2.0.0: stepper Konfigurasi 5..180 kelipatan 5 (pengaturan terakhir menolak di luar itu); rentang lebar supaya tidak mengikat ke aturan UI | sudah ada |
 | `roundNumber` | di luar 1..1000 (`TournamentConfig.maxRoundNumber`) | sudah (security #4 lama) | sudah ada |
+| `config.fixedPairs` (bila tidak null) | `2 × pairs > players.length`, anggota pasangan tidak unik atau tidak ada di `players`, `id` pasangan kembar | Acak/manual/Atur pasangan/Sparing hanya memasangkan pemain yang belum berpasangan; maks nyata 16 pasangan; Grup + Gugur juga GR6/GR9 | sudah ada |
+| `MatchGame.sets` | `length` > 5 atau sisi di luar 0..999 | satu penulis `submitScore`: 0 atau 1 set, sisi ≤ target ≤ 99 sejak 2.0.0 | sudah ada |
+| `config.format` | `!format.isValid` (format babak gugur: GR8 `isValidKnockout`, sudah ada) | stepper Konfigurasi, default, `forMexicano`, pengaturan terakhir; rentang tidak berubah sejak sebelum 2.0.0 | sudah ada |
+| `Court.colorIndex` | di luar 0..9 (`TournamentLimits.courtColors` 10 = panjang `MabarColors.courtPalette`, dijaga test) | `index % palette.length`, pilihan palet, pengaturan terakhir ≤ 9 | sudah ada |
+| `Tournament.createdAt` | `year` di luar 1969..9999 | satu penulis `clockProvider()`; lantai 1969, **bukan** 2000: HP dengan RTC mati/direset menulis 1970 (1969 di zona negatif) dan itu sah | – |
+| Urutan `matches` | `roundNumber` turun menurut urutan list (sama boleh) | semua penulis menambah di ujung round terbesar atau memetakan di tempat (`roundCount = matches.last.roundNumber`); urutan di dalam satu round tidak disyaratkan | – |
 
+- Enam baris terakhir (setelah `roundNumber`) dari review security CH-15 (syarat #3: Tambah round beku, Klasemen/Bagikan
+  error, `RangeError` render, `DateTime.add` melempar, round menabrak), riwayat penulis diperiksa dba 2026-12-13
+  (`docs/data.md` → "Batas tambahan"); diterima tech-lead 2026-12-13 tanpa risiko residu baru (tidak ada data sah
+  yang tertolak). Biaya cek O(pemain + match) di `decode`.
 - Diputuskan tech-lead 2026-12-10 dari temuan dba CH-0b: batas yang bisa dilewati data sah dinaikkan, bukan simpanan
   sah ditolak; nama yang terlalu panjang **ditolak** di `decode` (bukan dipotong: `decode` tidak mengubah data).
   `schemaVersion` tetap 2. Sisa risiko teoretis (diterima): simpanan ≤ 3.10 dengan > 128 pemain total (> 96 kali
@@ -3235,7 +3261,9 @@ tidak pernah ditulis penulis sah mana pun, jadi diperlakukan **rusak** (decode n
   menggagalkan Hapus & mulai baru). Live yang diserahkan **tidak pernah** masuk `liveTrash` (22.8a).
 - Kunci Hive baru **`claimUndo`** (dba (a)): `{"active"?: raw, "lastFinished"?: raw, "live"?: raw}` = salinan mentah
   ketiga kunci sebelum klaim serah, satu `put`; hanya ada selama klaim berjalan (22.8a langkah 4–6). Tidak dibaca app
-  lama.
+  lama. API CH-2: `loadClaimUndo()` null = tidak ada **atau** bentuk salah; `ClaimUndo` kosong (`{}`) = klaim berjalan di
+  browser yang tadinya kosong; `saveClaimUndo` tidak menelan error (gagal = klaim batal). Boot (CH-13) yang menemukan
+  kunci `claimUndo` tak terbaca memperlakukannya seperti "`claim` tanpa `claimUndo`" dan menghapus kunci itu.
 - **`LiveHostController` tidak memuat `live` dengan `claim: true`** (dba (e)): token `H` belum tentu berlaku, dan
   `_onTournament` 3.10 memanggil `DELETE` dengan token sesi kalau `tournamentId` ≠ turnamen aktif → setelah R17 `200`
   itu mematikan live milik host baru. Sesi `claim` hanya diselesaikan boot (22.8a langkah 6).
@@ -3358,8 +3386,8 @@ amplop), link mati lalu dicabut, 22.5.3, atau serah (HP host lama lepas sepenuhn
 **Dialog (HP host lama).** Mulai turnamen di Beranda (`_start`, juga dari slot terakhir) dengan `LiveSession.coHosts`
 tidak kosong untuk turnamen di slot aktif atau terakhir → baris dari amplop terakhir `SharedSyncController` (≤ 10
 detik, tanpa permintaan tambahan) lewat fungsi murni `HandoverRules.rows(cohosts, appVersion)` di `co_host.dart`:
-entri `dead` atau `!ready` → tidak tampil; `active` → mati "Ada turnamen aktif"; `app` MAJOR.MINOR ≠ app ini → mati
-"Versi app beda"; sisanya bisa dipilih. Status sync `offline` atau belum pernah berhasil mengambil sejak app dibuka
+entri `dead` atau `!ready` → tidak tampil; `active` → mati "Ada turnamen aktif"; `app` MAJOR.MINOR ≠ app ini (atau
+`app` null, tidak terjadi pada entri `ready`) → mati "Versi app beda"; sisanya bisa dipilih. Status sync `offline` atau belum pernah berhasil mengambil sejak app dibuka
 ("relay tidak terjangkau saat dialog dibuka"), atau nol baris bisa dipilih → dialog lama + "Co-host ikut dicabut." (19Q,
 AC-CH29). Hasil dialog = `slot` atau `null`; `null` = perilaku lama (keputusan 176; bentuk pilihan di hi-fi, id frame
 menyusul) → baris "Buang turnamen / Mulai turnamen tanpa serah" 22.8.
@@ -3658,7 +3686,7 @@ dan `CoHostStore` di atas `TournamentStore.memory()` yang bisa diperiksa "tidak 
 | 22.4 sinkron | mode sendiri: semua mutator → `SynchronousFuture`, state berubah sebelum `await` | – |
 | SEC-1 rute (smoke) | `POST /live/K7M2QX` (dengan dan tanpa `X-Token-Hash`), `PATCH /live/K7M2QX`, `PUT /live/K7M2QX/x`, `POST /live/K7M2QX/cohosts/3`, `GET /live/K7M2QX/handover` | `405`/`404`; `GET /live/<kode baru>` sesudahnya tetap `404` (tidak ada DO dibuat) |
 | SEC-2 atomik (smoke + FakeRelay) | v52: dua `PUT If-Match: "52"` paralel (host + Rina); R7 ‖ R10 (Budi menulis sambil dicabut); R6 ‖ R13 salah; R13 salah ‖ R13 salah ×6 | tepat satu `200 {rev: 53}` + satu `412`; Budi tidak kembali di `cohosts`; `fails` tidak pernah turun, tepat 5 dihitung |
-| SEC-3 batas (22.5.4) | tiap baris tabel: tepat di batas, batas + 1; 33 pemain aktif; 128 / 129 pemain total; nama turnamen, pemain, court, klub 1000 / 1001 unit; 17 match di satu round; booking 525.600 / 525.601 dan −1; `startMinute` 52.560.000 / 52.560.001 dan −1; `startMinute` 52.560.000 + booking 525.600 sekaligus `ok`; `matchDurationMinutes` 1 dan 1440 `ok`, 0 / −5 / 1441 null | di batas `ok`, lewat batas `decode` null + `canEncode` false; via relay → AC-CH23 (data tidak sah); semua batas sekaligus → provider < 1 dtk |
+| SEC-3 batas (22.5.4) | tiap baris tabel: tepat di batas, batas + 1; 33 pemain aktif; 128 / 129 pemain total; nama turnamen, pemain, court, klub 1000 / 1001 unit; 17 match di satu round; booking 525.600 / 525.601 dan −1; `startMinute` 52.560.000 / 52.560.001 dan −1; `startMinute` 52.560.000 + booking 525.600 sekaligus `ok`; `matchDurationMinutes` 1 dan 1440 `ok`, 0 / −5 / 1441 null; `fixedPairs` 16 pasangan dari 32 pemain `ok`, 17 pasangan dari 32 / anggota kembar / anggota bukan pemain / `id` pasangan kembar null; `sets` 5 set sisi 999 `ok`, 6 set / sisi 1000 / sisi −1 null; Americano 99 `ok`, `format` target 100 null; `colorIndex` 0 dan 9 `ok`, −1 / 10 null; `createdAt` 1969-12-31 dan 1970-01-01 dan 9999-12-31 `ok`, 1968-12-31 / 10000-01-01 null; `matches` R1, R1, R2 `ok`, R1, R2, R1 null | di batas `ok`, lewat batas `decode` null + `canEncode` false; via relay → AC-CH23 (data tidak sah); semua batas sekaligus → provider < 1 dtk |
 | SEC-3 data sah (22.5.4, dba CH-0b) | nama turnamen 40 × 🎾 (80 unit) dan 40 × 👨🏻‍👩🏻‍👧🏻‍👦🏻 (760 unit); nama pemain 200 karakter (simpanan ≤ 3.10); 128 pemain total (Mixed, 32 aktif + 96 keluar); Lanjutkan pada turnamen berumur 2 tahun (`createdAt` 2026-11-24 19.00, jam diinjeksi 2028-11-24 19.00, +2 jam) | `decode` ok, `decode(encode(x)) == x`; Lanjutkan → `canEncode` true, `startMinute` 1.052.640 |
 | SEC-3 penjaga | tempel "Budi " + 200 × "a"; Ubah pemain / nama court 150 karakter; `clip` 99 × "a" + 🎾 ke 100; Tambah pemain di 64 total; jepit sisa: court `startMinute` 52.560.000 + booking 60, jam = `createdAt` | nama tersimpan 100 unit; `clip` = 99 unit (surrogate tidak dibelah); Tambah pemain tidak tersedia; `remainingBookingMinutes` 60, `capacityAhead` + `extraRounds` < 1 dtk; durasi 1 + booking 525.600 → `extraRounds` (Fixed, Sparing) dan `capacityAhead` < 1 dtk, ≤ 1000 round; court biasa (`startMinute` ≤ menit berjalan) sama persis dengan sebelum jepit |
 | SEC-4 R17 hash | `tokenHash` 63 hex, huruf besar, prefiks = `hostKey` sekarang | `400`, serah tetap tertunda, `tokenHash` relay tidak berubah |

@@ -26,8 +26,11 @@ void main() {
       final relay = MockClient((req) async {
         final seg = req.url.pathSegments;
         if (seg.length == 1) {
-          payloads['ABC123'] = req.body;
-          return http.Response('{"code":"ABC123","token":"t"}', 201);
+          payloads['ABC234'] = req.body;
+          return http.Response(
+            '{"code":"ABC234","token":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}',
+            201,
+          );
         }
         if (req.method == 'PUT') payloads[seg[1]] = req.body;
         return http.Response('', 204);
@@ -63,7 +66,7 @@ void main() {
       final scoreBefore = c.read(clubScoreProvider)!;
       final standingsBefore = c.read(clubStandingEntriesProvider);
       final encoded = TournamentCodec.encode(before);
-      expect(c.read(liveHostProvider)!.code, 'ABC123');
+      expect(c.read(liveHostProvider)!.code, 'ABC234');
       c.dispose(); // "kill"
 
       // Sesi kedua: semua kembali dari simpanan.
@@ -97,9 +100,9 @@ void main() {
       expect(c.read(clubStandingEntriesProvider).map(labels), standingsBefore.map(labels));
 
       // Live: kode sama, dan payload di relay terbaca penonton sebagai sparing yang sama.
-      expect(c.read(liveHostProvider)!.code, 'ABC123');
+      expect(c.read(liveHostProvider)!.code, 'ABC234');
       await settle();
-      final viewer = TournamentCodec.decode(payloads['ABC123'])!;
+      final viewer = TournamentCodec.decode(payloads['ABC234'])!;
       expect(viewer.config.isSparing, isTrue);
       expect(TournamentCodec.encode(viewer), encoded);
     },

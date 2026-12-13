@@ -4,6 +4,7 @@ import '../../core/app_version.dart';
 import '../../models/models.dart';
 import '../schedule/group_stage.dart';
 import '../schedule/knockout_bracket.dart';
+import 'tournament_limits.dart';
 
 /// Serialisasi [ActiveTournament] ke JSON dan kembali. Dipisah dari Hive supaya
 /// bisa dites tanpa plugin, dan supaya format simpanan tidak terikat ke
@@ -38,14 +39,30 @@ class TournamentCodec {
   /// Revisi bentuk Grup + Gugur; revisi tak kompatibel berikutnya menaikkannya.
   static const _groupKnockoutRevision = '1';
 
-  /// Batas `roundNumber` yang dibaca. Turnamen nyata jauh di bawahnya; payload live dengan nomor raksasa membuat tab
-  /// penonton membeku karena banyak turunan mengulang 1..roundCount (docs/security.md #4).
-  static const maxRoundNumber = 1000;
+  /// Batas `roundNumber` yang dibaca (docs/security.md #4); konstanta di model supaya jepit `roundsLeftPerCourt` memakai
+  /// angka yang sama.
+  static const maxRoundNumber = TournamentConfig.maxRoundNumber;
+
+  /// Satu validator batas ukuran (logic.md 22.5.4) untuk [decode] dan [canEncode]: yang bisa ditulis app harus bisa
+  /// dibacanya lagi. Lewat batas = tolak, tidak dipotong.
+  static bool _withinLimits(Tournament t, Set<String> withdrawn) => TournamentLimits.within(t, withdrawn);
+
+  /// `appVersion` mentah dari payload tanpa memvalidasi isinya; null kalau bukan JSON objek atau tanpa versi String.
+  static String? appVersionOf(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final json = jsonDecode(raw);
+      final version = json is Map<String, dynamic> ? json['appVersion'] : null;
+      return version is String ? version : null;
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Bentuk yang akan diterima decode lagi. Dipakai [encode] (juga di rilis) dan assert auto-save di controller, supaya
   /// bug mutator gagal keras di test walau [TournamentStore] melewati tulisannya.
   static bool canEncode(ActiveTournament active) =>
-      active.matches.every((m) => m.roundNumber >= 1 && m.roundNumber <= maxRoundNumber) &&
+      _withinLimits(active.tournament, active.withdrawnPlayerIds) &&
       _isValidMexicano(active.config) &&
       (!active.config.isSparing || (active.extraPutaran >= 0 && _isValidSparing(active.tournament))) &&
       _isValidGroupKnockout(active);
@@ -89,7 +106,8 @@ class TournamentCodec {
       final json = jsonDecode(raw) as Map<String, dynamic>;
       if (json['schema'] != schemaVersion || json['appVersion'] is! String) return null;
       final tournament = _readTournament(json['tournament'] as Map<String, dynamic>);
-      if (tournament.matches.any((m) => m.roundNumber < 1 || m.roundNumber > maxRoundNumber)) return null;
+      final withdrawn = {for (final id in (json['withdrawn'] as List?) ?? const []) id as String};
+      if (!_withinLimits(tournament, withdrawn)) return null;
       final config = tournament.config;
       if (!_isValidMexicano(config)) return null;
       // Penanda dibuang sebelum nomor round dibaca; kunci non-angka lain tetap membuat payload rusak.
@@ -119,7 +137,7 @@ class TournamentCodec {
         // ada yang keluar), jadi schema tidak dinaikkan. Kunci `credits` (kredit
         // pemain telat sampai 2.6) sengaja diabaikan: pemain yang tertinggal
         // sekarang menyusul lewat urutan prioritas, bukan disejajarkan.
-        withdrawnPlayerIds: {for (final id in (json['withdrawn'] as List?) ?? const []) id as String},
+        withdrawnPlayerIds: withdrawn,
         // Baru di 3.1.0 (round tambahan Fixed); simpanan lama belum punya putaran tambahan.
         extraPutaran: extraPutaran,
         // Baru di 3.2.0, hanya Fixed sparing (beberapa pasangan istirahat per round).

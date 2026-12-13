@@ -349,6 +349,9 @@ class Player {
   /// null di turnamen biasa. Pemain tidak pernah pindah klub (K8), jadi [copyWith] selalu membawanya.
   final String? clubId;
 
+  /// Batas nama yang ditulis penulis baru (parser tempel, Tambah/Ubah pemain); `TournamentLimits.clip`.
+  static const maxNameLength = 100;
+
   const Player({required this.id, required this.name, this.clubId});
 
   Player copyWith({String? name}) => Player(id: id, name: name ?? this.name, clubId: clubId);
@@ -372,6 +375,9 @@ class Court {
   /// Menit sejak turnamen dimulai saat booking court ini mulai: 0 untuk court dari Konfigurasi, menit berjalan untuk
   /// court yang ditambah di tengah turnamen atau dipesan ulang setelah habis (Kelola court, logic.md §10).
   final int startMinute;
+
+  /// Batas nama court yang ditulis penulis baru (Konfigurasi, Kelola court); `TournamentLimits.clip`.
+  static const maxNameLength = 100;
 
   const Court({
     required this.id,
@@ -589,6 +595,10 @@ class TournamentConfig {
 
   /// Batas court di Konfigurasi dan Kelola court.
   static const maxCourts = 10;
+
+  /// Batas `roundNumber` yang dibaca/ditulis (docs/security.md #4); dipakai codec, `TournamentLimits`, dan jepit
+  /// [ActiveTournament.roundsLeftPerCourt].
+  static const maxRoundNumber = 1000;
 
   /// Batas pemain (aktif, untuk Mixed) di layar Pemain dan Kelola pemain, sama untuk Fixed dan Mixed.
   static const minPlayers = 4;
@@ -951,8 +961,10 @@ class ActiveTournament {
       (roundCount == 0 || isRoundComplete(roundCount)) &&
       courtsAvailableAt(now).isNotEmpty;
 
-  /// Sisa waktu booking [court] pada [now], dari jam mulai court itu sendiri.
-  int remainingBookingMinutes(Court court, DateTime now) => max(0, court.endMinute - elapsedMinutes(now));
+  /// Sisa waktu booking [court] pada [now], dari jam mulai court itu sendiri. Dijepit ≤ durasi booking: `startMinute` di
+  /// depan jam HP (jam mundur, payload buatan) tidak boleh menggelembungkan sisa (logic.md 22.5.4).
+  int remainingBookingMinutes(Court court, DateTime now) =>
+      min(court.bookingDurationMinutes, max(0, court.endMinute - elapsedMinutes(now)));
 
   /// [court] ditambah [minutes]: `max(ujung booking, sekarang) + tambahan` (Lanjutkan 08c, detail court 08j–08k).
   /// Court yang sudah habis dipesan ulang mulai sekarang, jadi jendelanya ditulis ulang ("21.04–22.04").
@@ -1019,9 +1031,15 @@ class ActiveTournament {
   /// Round yang masih muat di tiap court (urutan `config.courts`) kalau court ditambah [extraMinutes] (per court id):
   /// ⌊(sisa booking + tambahan) ÷ durasi⌋. Satu-satunya rumus; dipakai [capacityAhead] (Mixed) dan rencana round
   /// tambahan Fixed (`RoundRobinGenerator.extraRounds`, `SparingFixedGenerator.extraRounds`).
+  ///
+  /// Dijepit ke sisa nomor round yang masih bisa disimpan (1000 − round terbesar sekarang, ≥ 0): round di atas 1000
+  /// tidak terbaca lagi (`canEncode`), jadi Tambah round pada payload buatan tidak boleh menghasilkannya.
   List<int> roundsLeftPerCourt(DateTime now, [Map<String, int> extraMinutes = const {}]) => [
     for (final c in config.courts)
-      (remainingBookingMinutes(c, now) + (extraMinutes[c.id] ?? 0)) ~/ config.matchDurationMinutes,
+      min(
+        max(0, TournamentConfig.maxRoundNumber - matches.fold(0, (top, m) => max(top, m.roundNumber))),
+        (remainingBookingMinutes(c, now) + (extraMinutes[c.id] ?? 0)) ~/ config.matchDurationMinutes,
+      ),
   ];
 
   /// Court di round tambahan pertama dan round tambahan ke-r (1 = pertama) saat jumlahnya berkurang, untuk baris

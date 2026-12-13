@@ -7,6 +7,7 @@ import '../../../core/widgets/mabar_group.dart';
 import '../../../core/widgets/mabar_inputs.dart';
 import '../../../core/widgets/mabar_layers.dart';
 import '../../../models/models.dart';
+import '../../../services/storage/tournament_limits.dart';
 import '../tournament_controller.dart';
 
 /// Sheet 08a "Kelola pemain" (Mixed) — tambah, keluarkan, atau kembalikan pemain tanpa mengulang
@@ -127,7 +128,12 @@ class _ManagePlayersState extends ConsumerState<_ManagePlayers> {
                 label: clubs != null && _clubId == null && _name.text.trim().isNotEmpty ? 'Pilih klub' : 'Tambah',
                 expand: false,
                 height: 48,
-                onPressed: clubs != null && (_clubId == null || _name.text.trim().isEmpty) ? null : _add,
+                // A-7: mati di batas pemain total (tanpa teks baru).
+                onPressed:
+                    active.config.players.length >= TournamentLimits.maxPlayersToAdd ||
+                        (clubs != null && (_clubId == null || _name.text.trim().isEmpty))
+                    ? null
+                    : _add,
               ),
             ],
           ),

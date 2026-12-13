@@ -10,6 +10,7 @@ import '../../../core/widgets/mabar_inputs.dart';
 import '../../../core/widgets/mabar_layers.dart';
 import '../../../models/models.dart';
 import '../../../services/schedule/endless_round_generator.dart';
+import '../../../services/storage/tournament_limits.dart';
 import '../../konfigurasi/widgets/config_pickers.dart';
 import '../tournament_controller.dart';
 import '../widgets/resting_list.dart';
@@ -57,6 +58,9 @@ Widget _landing(ActiveTournament active, List<Player> players) {
   );
 }
 
+/// Nama court yang ditulis: ketikan dipangkas (logic.md 22.5.4); kosong tetap kosong (jadi "Court n").
+String _clipped(String typed) => TournamentLimits.clip(typed.trim(), Court.maxNameLength).trimRight();
+
 class _ManageCourts extends ConsumerStatefulWidget {
   const _ManageCourts();
 
@@ -99,7 +103,7 @@ class _ManageCourtsState extends ConsumerState<_ManageCourts> {
     final tooShort = _hours * 60 < duration;
     final draft = active.newCourt(
       id: '_baru',
-      name: _name.text,
+      name: _clipped(_name.text),
       colorIndex: colorIndex,
       bookingMinutes: _hours * 60,
       now: now,
@@ -125,7 +129,7 @@ class _ManageCourtsState extends ConsumerState<_ManageCourts> {
                   : () {
                       ref
                           .read(tournamentProvider.notifier)
-                          .addCourt(name: _name.text, colorIndex: colorIndex, bookingMinutes: _hours * 60);
+                          .addCourt(name: _clipped(_name.text), colorIndex: colorIndex, bookingMinutes: _hours * 60);
                       Navigator.pop(context);
                     },
             )
@@ -277,7 +281,8 @@ class _CourtDetailState extends ConsumerState<_CourtDetail> {
     final number = active.config.courts.indexOf(original) + 1;
     final duration = active.config.matchDurationMinutes;
 
-    final name = _name.text.trim().isEmpty ? 'Court $number' : _name.text.trim();
+    final typed = _clipped(_name.text);
+    final name = typed.isEmpty ? 'Court $number' : typed;
     final preview = active.withBookingHours(original, _hours, now).copyWith(name: name, colorIndex: _colorIndex);
     final changed =
         preview.name != original.name ||

@@ -10,6 +10,7 @@ import '../../core/widgets/mabar_layers.dart';
 import '../../models/models.dart';
 import '../live/live_score.dart';
 import '../../services/schedule/knockout_bracket.dart';
+import '../../services/storage/tournament_limits.dart';
 import '../live/live_view_controller.dart';
 import 'club_score_view.dart';
 import 'fixed/add_rounds_sheet.dart';
@@ -291,7 +292,10 @@ class _ScheduleFixedScreenState extends ConsumerState<ScheduleFixedScreen> {
                         child: MabarButton(
                           label: 'Tambah round',
                           icon: MabarIcons.plus,
-                          onPressed: () => _addRounds(active),
+                          // A-7: mati di batas pemain total (tanpa teks baru).
+                          onPressed: active.config.players.length >= TournamentLimits.maxPlayersToAdd
+                              ? null
+                              : () => _addRounds(active),
                         ),
                       ),
                     ]

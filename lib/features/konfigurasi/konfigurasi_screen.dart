@@ -15,6 +15,7 @@ import '../../services/schedule/config_summary.dart';
 import '../../services/schedule/endless_round_generator.dart';
 import '../../services/schedule/group_stage.dart';
 import '../../services/schedule/sparing_fixed_generator.dart';
+import '../../services/storage/tournament_limits.dart';
 import '../schedule/tournament_controller.dart';
 import 'widgets/config_pickers.dart';
 
@@ -146,7 +147,7 @@ class _KonfigurasiScreenState extends ConsumerState<KonfigurasiScreen> {
     courts: [for (var i = 0; i < _courts.length; i++) _courts[i].toCourt(i)],
     players: widget.players,
     format: _format,
-    name: _name.text.trim().isEmpty ? null : _name.text.trim(),
+    name: _name.text.trim().isEmpty ? null : TournamentLimits.clip(_name.text.trim(), TournamentLimits.maxNameUnits),
     clubs: widget.clubs,
     groupKnockout: _knockoutOn
         ? GroupKnockout(
@@ -649,7 +650,7 @@ class _CourtDraft {
 
   /// Nama kosong jadi "Court n".
   String label(int index) {
-    final custom = name.text.trim();
+    final custom = TournamentLimits.clip(name.text.trim(), Court.maxNameLength).trimRight();
     return custom.isEmpty ? 'Court ${index + 1}' : custom;
   }
 
