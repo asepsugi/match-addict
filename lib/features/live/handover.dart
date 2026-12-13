@@ -1,12 +1,19 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../models/models.dart';
 import '../../services/live/co_host.dart';
 import '../../services/live/live_relay.dart';
 import '../../services/live/sha256.dart';
+import '../../services/storage/co_host_store.dart';
+import '../../services/storage/tournament_store.dart';
 import '../schedule/tournament_controller.dart';
+import 'browser_page.dart';
+import 'co_host_mode.dart';
 import 'live_host_controller.dart';
+import 'persist_storage.dart';
 import 'shared_sync.dart';
 
 /// Hasil serah di HP host lama (22.8a langkah 1–4). Selain [handedOver]: tidak ada yang berubah, dialog tetap terbuka
@@ -47,15 +54,136 @@ class HandedOverNotice {
 
 final handedOverNoticeProvider = StateProvider<HandedOverNotice?>((ref) => null);
 
-/// Serah host, sisi HP host lama (22.8a; sisi HP yang ditunjuk = CH-13). State = slot yang sedang diserahkan
-/// ("Menyerahkan…" tanpa Batal), null = tidak ada.
+/// Hasil klaim serah di HP co-host yang ditunjuk (22.8a langkah 0–5).
+enum ClaimResult {
+  /// R17 `200` (atau GET sesudah hasil tidak diketahui membuktikannya): HP ini host, toast "Sekarang host turnamen
+  /// ini" lewat [claimedNoticeProvider].
+  claimed,
+
+  /// R18 `active`: slot aktif HP ini berisi turnamen berjalan; Hive tidak tersentuh.
+  active,
+
+  /// R18 `invalid`: payload/`gen` tidak lolos, atau tulisan Hive gagal (sudah dipulihkan).
+  invalid,
+
+  /// R18 `invalid` tanpa tulisan: simpanan browser ini tidak terbuka (mode privat/kuota, `canPromote` false). Turnamen
+  /// tetap di host lama ("tidak bisa menerima · belum diserahkan").
+  noStorage,
+
+  /// R17 ditolak (400/410/403/401, atau `412` saat serah tidak lagi menunjuk slot ini): dipulihkan, tetap co-host.
+  refused,
+
+  /// Hasil R17 tidak diketahui (jaringan/timeout): Hive dibiarkan, GET berikutnya memutuskan.
+  pending,
+
+  /// Tidak dijalankan: bukan co-host bersesi, sudah dipromosikan, atau klaim lain sedang berjalan.
+  ignored,
+}
+
+/// Naik tiap HP co-host jadi host lewat klaim (toast "Sekarang host turnamen ini", CH-9/CH-16).
+final claimedNoticeProvider = StateProvider<int>((ref) => 0);
+
+/// `navigator.storage.persist()` setelah klaim berhasil; di-override test.
+final persistStorageProvider = Provider<void Function()>((ref) => persistStorage);
+
+/// Token host baru `H` (22.8a langkah 3): 32 byte `Random.secure()` → 64 hex, bentuk sama dengan token relay R1.
+String newHostToken() {
+  final rnd = Random.secure();
+  return [for (var i = 0; i < 32; i++) rnd.nextInt(256).toRadixString(16).padLeft(2, '0')].join();
+}
+
+/// Boot (22.8a langkah 6, `main()` sebelum layar pertama dan sebelum `LiveHostController` memuat `live`): klaim serah
+/// terputus diselesaikan atau dipulihkan lewat `claimUndo`. [store] = yang dipakai app. Klaim tertunda (GET gagal atau
+/// serah masih berjalan): Hive dibiarkan, app membaca salinan memori pra-klaim dan [pending] = Hive asli untuk
+/// [pendingClaimStoreProvider] (baca saja sampai GET memutuskan, `docs/data.md` → Klaim tertunda).
+Future<({TournamentStore store, TournamentStore? pending})> finishInterruptedClaim(
+  TournamentStore store,
+  LiveRelay relay, {
+  void Function() persist = persistStorage,
+}) async {
+  final result = await ClaimRecovery.finish(store, _boundedFetch(relay));
+  switch (result) {
+    case ClaimBoot.finished:
+      persist();
+      return (store: store, pending: null);
+    case ClaimBoot.pending:
+      final view = TournamentStore.memory();
+      final undo = store.loadClaimUndo();
+      if (undo != null) await view.restoreClaimUndo(undo);
+      // Pengaturan terakhir ikut, supaya Konfigurasi yang dibuka tetap terisi.
+      for (final sport in SportType.values) {
+        final settings = store.loadLastSettings(sport);
+        if (settings != null) await view.saveLastSettings(sport, settings);
+      }
+      return (store: view, pending: store);
+    case ClaimBoot.none || ClaimBoot.restored:
+      return (store: store, pending: null);
+  }
+}
+
+/// GET amplop klaim dengan batas tunggu `lastFetchTimeout` (boot dan klaim tertunda).
+ClaimFetch _boundedFetch(LiveRelay relay) =>
+    (code) => relay.fetchShared(code, since: 0, meta: 0).timeout(HandoverController.lastFetchTimeout);
+
+/// Boot ulang web (`location.reload()`); di-override test.
+final reloadPageProvider = Provider<void Function()>((ref) => reloadPage);
+
+/// Event `online` browser; hasilnya membatalkan. Di-override test.
+final onlineListenerProvider = Provider<void Function() Function(void Function())>((ref) => listenOnline);
+
+/// Klaim tertunda selama sesi (`docs/data.md` → Klaim tertunda langkah 3): `ClaimRecovery.finish` di Hive asli tiap 10
+/// detik dan saat browser `online`. Hasil selain tertunda → boot ulang, yang memuat Hive yang sudah diputuskan. Salinan
+/// memori tidak berubah selama itu (gerbang `TournamentController`), jadi tidak ada keadaan campuran.
+class ClaimPendingWatcher extends Notifier<void> {
+  Timer? _timer;
+  void Function()? _unlisten;
+  bool _checking = false;
+  bool _done = false;
+
+  @override
+  void build() {
+    ref.onDispose(() {
+      _timer?.cancel();
+      _unlisten?.call();
+    });
+    if (ref.read(pendingClaimStoreProvider) == null) return;
+    _timer = Timer.periodic(SharedSyncController.interval, (_) => unawaited(check()));
+    _unlisten = ref.read(onlineListenerProvider)(() => unawaited(check()));
+  }
+
+  Future<void> check() async {
+    final hive = ref.read(pendingClaimStoreProvider);
+    if (hive == null || _checking || _done) return;
+    _checking = true;
+    try {
+      final result = await ClaimRecovery.finish(hive, _boundedFetch(ref.read(liveRelayProvider)));
+      if (result == ClaimBoot.pending) return;
+      _done = true;
+      _timer?.cancel();
+      if (result == ClaimBoot.finished) ref.read(persistStorageProvider)();
+      ref.read(reloadPageProvider)();
+    } finally {
+      _checking = false;
+    }
+  }
+}
+
+final claimPendingWatcherProvider = NotifierProvider<ClaimPendingWatcher, void>(ClaimPendingWatcher.new);
+
+/// Serah host: sisi HP host lama ([handOver], pelepasan) dan sisi HP co-host yang ditunjuk ([claim]) (22.8a). State =
+/// slot yang sedang diserahkan ("Menyerahkan…" tanpa Batal), null = tidak ada.
 class HandoverController extends Notifier<int?> {
   /// Interval ambil selama "Menyerahkan…" dan batas klaim (jam lokal sejak `202`, bukan jam relay, jebakan 22.13 #22).
   static const pollInterval = Duration(seconds: 3);
   static const window = Duration(seconds: 20);
   static const lastFetchTimeout = Duration(seconds: 5);
 
+  /// Batas ulang klaim setelah `412` (relay juga menutupnya lewat `until` 20 detik).
+  static const maxClaimAttempts = 5;
+
   bool _disposed = false;
+  bool _claiming = false;
+  Timer? _resolveTimer;
 
   /// Naik tiap pelepasan: serah yang sedang menunggu tahu sync sudah melepas lebih dulu.
   int _releases = 0;
@@ -71,7 +199,10 @@ class HandoverController extends Notifier<int?> {
 
   @override
   int? build() {
-    ref.onDispose(() => _disposed = true);
+    ref.onDispose(() {
+      _disposed = true;
+      _resolveTimer?.cancel();
+    });
     return null;
   }
 
@@ -244,6 +375,163 @@ class HandoverController extends Notifier<int?> {
   /// Live hilang: sesi null seperti 3.10 (turnamen lokal tidak disentuh, bukan pelepasan).
   void _dropSession(LiveSession s) {
     if (_session?.code == s.code) ref.read(liveSessionProvider.notifier).set(null);
+  }
+
+  // ---- sisi HP co-host yang ditunjuk (22.8a langkah 0–5) ---------------------------------------------------------
+
+  /// Klaim serah, dipicu sync co-host saat amplop menunjuk [slot] sendiri. Tulisan Hive hanya lewat
+  /// [CoHostStore.writeClaim] dan sesudahnya; simpan dulu, baru R17 (I-CH6).
+  Future<ClaimResult> claim(LiveEnvelope env, int slot) async {
+    if (_disposed || _claiming) return ClaimResult.ignored;
+    final sync = ref.read(sharedSyncProvider.notifier);
+    final cred = sync.coHostCredential;
+    final store = ref.read(tournamentStoreProvider);
+    if (cred == null || cred.session.isEmpty || store is! CoHostStore || store.promoted) return ClaimResult.ignored;
+    _claiming = true;
+    try {
+      return await _claim(env, slot, cred, store, sync);
+    } finally {
+      _claiming = false;
+    }
+  }
+
+  Future<ClaimResult> _claim(
+    LiveEnvelope env,
+    int slot,
+    CoHostCredential cred,
+    CoHostStore store,
+    SharedSyncController sync,
+  ) async {
+    // Langkah 0: fallback memori tidak pernah gagal menulis, jadi host baru akan kehilangan turnamen saat tab ditutup.
+    if (!store.canPromote) return _decline(cred, ClaimResult.noStorage);
+    var current = env;
+    for (var attempt = 0; attempt < maxClaimAttempts; attempt++) {
+      // Langkah 1: snapshot box tab co-host basi (jebakan 22.13 #31).
+      await store.reopen();
+      if (_disposed) return ClaimResult.ignored;
+      if (!store.canPromote) return _decline(cred, ClaimResult.noStorage);
+      if (store.ownHasRunning()) return _decline(cred, ClaimResult.active);
+      // Langkah 2: 22.5.3 langkah 1–4 (langkah 1 sudah di `LiveEnvelope.decode`) + turnamen yang dilihat tab + `gen`.
+      final viewed = ref.read(tournamentProvider)?.tournament.id;
+      final verdict = viewed == null
+          ? null
+          : RemoteCheck.verdict(null, current.payload, ref.read(appVersionProvider), tournamentId: viewed);
+      // `gen` wajib ada: dua `gen` null tidak membuktikan DO yang sama (security #5).
+      if (verdict is! RemoteOk || current.gen == null || current.gen != sync.coHostGen) {
+        return _decline(cred, ClaimResult.invalid);
+      }
+      // Langkah 3.
+      final token = newHostToken();
+      final live = LiveSession(
+        tournamentId: verdict.decoded.tournament.id,
+        code: cred.code,
+        token: token,
+        sentAt: DateTime.fromMillisecondsSinceEpoch(current.at),
+        coHosts: [
+          for (final c in current.cohosts)
+            if (c.slot != slot) CoHostRef(slot: c.slot, id: c.id, dead: c.dead),
+        ],
+        claim: true,
+        gen: current.gen,
+      );
+      // Langkah 4.
+      switch (await store.writeClaim(claimed: verdict.decoded, live: live)) {
+        case ClaimWrite.running:
+          return _decline(cred, ClaimResult.active);
+        case ClaimWrite.failed:
+          return _decline(cred, ClaimResult.invalid);
+        case ClaimWrite.written:
+          break;
+      }
+      // Container dibuang di tengah: R17 tidak terkirim, boot memulihkan (GET: `hostKey` bukan milik `H`).
+      if (_disposed) return ClaimResult.pending;
+      // Langkah 5.
+      final LiveResult<({int rev, int meta, String hostKey})> r;
+      try {
+        r = await _relay
+            .claim(cred.code, cred.bearer, ifMatch: current.rev, tokenHash: sha256Hex(token))
+            .timeout(SharedSyncController.timeout);
+      } catch (_) {
+        // Relay mungkin sudah menerima: bukan klaim ulang, GET yang memutuskan (jebakan 22.13 #10).
+        _resolveLater(store, live.copyWith(claim: false));
+        return ClaimResult.pending;
+      }
+      if (_disposed) return ClaimResult.pending;
+      switch (r) {
+        case LiveOk():
+          final confirmed = live.copyWith(claim: false);
+          try {
+            await store.confirmClaim(confirmed);
+          } catch (_) {
+            // Klaim sudah sah di relay; Hive yang tertinggal (`claim` + `claimUndo`) diselesaikan boot.
+          }
+          await _promote(store, confirmed);
+          return ClaimResult.claimed;
+        case LiveConflict(:final latest):
+          await store.undoClaim();
+          // Host lama menyimpan versi lebih baru: ulangi dengan payload terbaru selama serah masih menunjuk slot ini.
+          if (latest.handover != slot) return ClaimResult.refused;
+          current = latest;
+        case LiveRefused():
+          // 400/410/403/401: tetap co-host; status `revoked`/`dead`/`needPin` dari ambil/aksi berikutnya.
+          await store.undoClaim();
+          return ClaimResult.refused;
+      }
+    }
+    return ClaimResult.refused;
+  }
+
+  /// R18 dengan alasan [result] (`active` atau `invalid`); gagal kirim ditelan (host lama: "tidak terhubung").
+  Future<ClaimResult> _decline(CoHostCredential cred, ClaimResult result) async {
+    final reason = result == ClaimResult.active ? 'active' : 'invalid';
+    try {
+      await _relay.decline(cred.code, cred.bearer, reason: reason).timeout(SharedSyncController.timeout);
+    } catch (_) {}
+    return result;
+  }
+
+  /// Hasil R17 tidak diketahui: GET sekarang, lalu tiap siklus ambil sampai diputuskan ([ClaimRecovery]).
+  void _resolveLater(CoHostStore store, LiveSession confirmed) {
+    _resolveTimer?.cancel();
+    Future<void> attempt() async {
+      if (_disposed) return;
+      // `resolveClaim` tidak melempar: tulisan Hive yang gagal = tertunda, dicoba lagi (security #1).
+      final result = await store.resolveClaim(
+        (code) => _relay.fetchShared(code, since: 0, meta: 0).timeout(SharedSyncController.timeout),
+      );
+      if (_disposed) return;
+      switch (result) {
+        case ClaimBoot.finished:
+          await _promote(store, confirmed);
+        case ClaimBoot.pending:
+          _resolveTimer = Timer(SharedSyncController.interval, () => unawaited(attempt()));
+        case ClaimBoot.restored || ClaimBoot.none:
+          break;
+      }
+    }
+
+    unawaited(attempt());
+  }
+
+  /// Promosi di tempat (jebakan 22.13 #23): tanpa muat ulang dan tanpa invalidate `tournamentProvider`, supaya Input
+  /// Skor/sheet yang terbuka tetap terbuka dan menyimpan sebagai host (19.3a langkah 20). `liveHostProvider` juga tidak
+  /// di-invalidate: Riverpod memakai ulang Notifier yang `onDispose`-nya sudah menandai dibuang (controller mati). Ia
+  /// sudah mendengar `liveSessionProvider`, jadi sesi host dari [SharedSyncController.becomeHost] langsung terpakai.
+  Future<void> _promote(CoHostStore store, LiveSession session) async {
+    store.promote();
+    // Konfirmasi diulang lewat store yang sudah dipromosikan: `confirmClaim` yang gagal tidak meninggalkan `claimUndo`
+    // basi (security #2). Gagal lagi = boot yang menyelesaikan.
+    try {
+      await store.saveLive(session);
+      await store.clearClaimUndo();
+    } catch (_) {}
+    if (_disposed) return;
+    ref.read(lastFinishedProvider.notifier).state = store.loadLastFinished();
+    ref.read(sharedSyncProvider.notifier).becomeHost(session);
+    ref.read(coHostPromotedProvider.notifier).state = true;
+    ref.read(tabSessionProvider).clear(session.code);
+    ref.read(persistStorageProvider)();
+    ref.read(claimedNoticeProvider.notifier).state++;
   }
 
   String? _keyOf;

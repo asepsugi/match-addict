@@ -231,9 +231,17 @@ class SharedSyncController extends Notifier<bool> {
   Future<void> onHostKeyChanged(LiveEnvelope envelope) =>
       ref.read(handoverProvider.notifier).releaseFromEnvelope(envelope);
 
-  /// Co-host: `handover.slot` = slot sendiri → klaim 22.8a, sekali per nilai `meta`. Diisi CH-13.
+  /// Co-host: `handover.slot` = slot sendiri → klaim 22.8a, sekali per nilai `meta`.
   @protected
-  Future<void> onHandover(LiveEnvelope envelope, int slot) async {}
+  Future<void> onHandover(LiveEnvelope envelope, int slot) async {
+    await ref.read(handoverProvider.notifier).claim(envelope, slot);
+  }
+
+  /// Co-host: kredensial tulis tab ini (R17/R18 klaim serah). Null di peran lain.
+  CoHostCredential? get coHostCredential => _role == SyncRole.coHost ? _cred : null;
+
+  /// Co-host: `gen` amplop pertama di tab ini (22.8a langkah 2).
+  String? get coHostGen => _role == SyncRole.coHost ? _coGen : null;
 
   // ---- ambil (22.5.1) --------------------------------------------------------------------------------------------
 

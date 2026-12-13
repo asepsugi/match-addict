@@ -4,6 +4,7 @@ import 'package:hive/hive.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:match_addict/features/live/capabilities.dart';
+import 'package:match_addict/features/live/co_host_mode.dart';
 import 'package:match_addict/features/live/co_host_session.dart';
 import 'package:match_addict/features/live/live_host_controller.dart';
 import 'package:match_addict/features/live/live_view_controller.dart';

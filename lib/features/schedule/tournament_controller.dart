@@ -21,6 +21,7 @@ import '../../services/storage/last_settings.dart';
 import '../../services/storage/tournament_codec.dart';
 import '../../services/storage/tournament_limits.dart';
 import '../../services/storage/tournament_store.dart';
+import '../live/co_host_mode.dart';
 import '../live/shared_sync.dart';
 
 /// Penyimpanan turnamen di device. Di-override di `main()` dengan box Hive yang
@@ -33,6 +34,9 @@ final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 /// Sumber kebenaran tunggal untuk turnamen yang sedang jalan.
 class TournamentController extends Notifier<ActiveTournament?> {
   TournamentStore get _store => ref.read(tournamentStoreProvider);
+
+  /// Gerbang tulis klaim serah tertunda (`docs/data.md` → Klaim tertunda): satu tempat, semua mutator no-op.
+  bool get _readOnly => ref.read(claimPendingProvider);
 
   /// Config yang dipakai memulai turnamen di sesi ini (lihat [startIfNeeded]).
   TournamentConfig? _startedFrom;
@@ -62,6 +66,7 @@ class TournamentController extends Notifier<ActiveTournament?> {
   /// Mulai turnamen baru dari [config]. Tidak melakukan apa-apa kalau turnamen
   /// dengan config yang sama sudah jalan (mis. screen di-rebuild).
   void startIfNeeded(TournamentConfig config) {
+    if (_readOnly) return;
     // Dua-duanya perlu: config di state berganti kalau host menambah pemain,
     // sementara layar Konfigurasi di belakangnya masih memegang config awal.
     if (state != null &&
@@ -378,6 +383,7 @@ class TournamentController extends Notifier<ActiveTournament?> {
   /// relay lewat `sharedSyncProvider`; `state` baru berubah kalau diterima (I-CH1). [base] = turnamen yang diubah kalau
   /// bukan `state` (Lanjutkan dari slot terakhir).
   Future<CommitResult> _commit(ActiveTournament next, CommitAction action, {ActiveTournament? base}) {
+    if (_readOnly) return _invalid();
     // Mode bersama hanya untuk turnamen yang diikuti sync (`LiveSession.tournamentId`); turnamen lain tetap mode sendiri.
     if (!ref.read(sharedSyncProvider) || !ref.read(sharedSyncProvider.notifier).covers(next.tournament.id)) {
       state = next;
@@ -514,6 +520,7 @@ class TournamentController extends Notifier<ActiveTournament?> {
   /// Future-nya dikembalikan supaya test bisa menunggu tulisan ke device
   /// selesai; UI cukup memanggil dan langsung pindah layar.
   Future<void> close() async {
+    if (_readOnly) return;
     final current = state;
     state = null;
     if (current == null) return;
@@ -667,11 +674,14 @@ class TournamentController extends Notifier<ActiveTournament?> {
   /// Versi relay yang diterima/diambil untuk turnamen di slot aktif (22.4, hanya dipanggil `SharedSyncController`):
   /// tanpa kirim. Lewat `state =` biasa supaya auto-save menyimpannya dan `_configOwner` mencatat config hasil decode
   /// (jebakan 22.13 #4).
-  void adoptRemote(ActiveTournament next) => state = next;
+  void adoptRemote(ActiveTournament next) {
+    if (!_readOnly) state = next;
+  }
 
   /// Versi relay untuk turnamen di slot terakhir (22.4a): slot aktif tidak disentuh. Co-host Lanjutkan (diakhiri →
   /// tidak) saat slot aktif kosong = turnamen kembali aktif, efeknya sama dengan [resume] `from:` dari Beranda.
   Future<void> adoptArchived(ActiveTournament next) async {
+    if (_readOnly) return;
     final last = ref.read(lastFinishedProvider);
     final reopened = state == null && (last?.tournament.isFinished ?? false) && !next.tournament.isFinished;
     if (reopened) {
@@ -685,6 +695,7 @@ class TournamentController extends Notifier<ActiveTournament?> {
   /// Pelepasan setelah serah host (22.8a langkah 2): turnamen [tournamentId] dihapus dari slot aktif (tanpa arsip) dan
   /// slot terakhir. Keduanya dicek: setelah Lanjutkan dari Beranda id yang sama ada di dua slot.
   Future<void> release(String tournamentId) async {
+    if (_readOnly) return;
     if (state?.tournament.id == tournamentId) {
       state = null;
       await _store.clearActive();

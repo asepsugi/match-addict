@@ -738,16 +738,66 @@ seperti `200`, selain itu pulihkan).
 |---|---|---|
 | 4.1 | `claimUndo`; sisanya utuh | `live.claim` bukan true → R17 tidak mungkin terkirim → pulihkan |
 | 4.2 | + `lastFinished` baru (id kembar dengan `active` lama) | sama → pulihkan |
-| 4.3 | + `live.claim`, `token: H`; `active` lama | satu GET: `gen` sama dan `hostKey` = kunci `H` → selesaikan (`active` dari amplop, lalu seperti `200`); selain itu → pulihkan |
-| 4.4 / R17 terkirim | semua tertulis | GET: cocok → hapus `claim`, hapus `claimUndo`, HP ini host; tidak cocok / 404 → pulihkan |
-| R17 `200`, sebelum `claimUndo` dihapus | `live` tanpa `claim` | hapus `claimUndo` (klaim sudah sah) |
+| 4.3 | + `live.claim`, `token: H`; `active` lama | satu GET (aturan di bawah): `gen` sama dan `hostKey` = kunci `H` → selesaikan (`active` dari amplop, lalu seperti `200`); 404 / `gen` beda / (`hostKey` lain dan `handover` null) → pulihkan; `hostKey` lain dan `handover` ada → **tertunda** |
+| 4.4 / R17 terkirim | semua tertulis | GET: cocok → hapus `claim`, hapus `claimUndo`, HP ini host; 404 / `gen` beda / (`hostKey` lain dan `handover` null) → pulihkan; `hostKey` lain dan `handover` ada → **tertunda** |
+| R17 `200`, sebelum `claimUndo` dihapus | `live` tanpa `claim` | hapus `claimUndo` (klaim sudah sah), kecuali `claimUndo` basi (aturan (ii) di bawah) |
 
-Aturan pelengkap: (i) GET gagal (tanpa internet) → keadaan dibiarkan dan turnamen hasil klaim tidak dipakai sampai GET
-berhasil (A-4); (ii) pemulihan mengembalikan `lastFinished` lama, jadi turnamen terakhir yang tergantikan **tidak hilang**
+Aturan pelengkap: (i) GET gagal (tanpa internet) atau **tertunda** (di bawah) → Hive dibiarkan, app memakai keadaan
+**baca saja** sampai GET memutuskan ("Klaim tertunda" di bawah); (ii) pemulihan mengembalikan `lastFinished` lama, jadi turnamen terakhir yang tergantikan **tidak hilang**
 pada klaim gagal atau terputus; ia hanya benar-benar tergantikan setelah `claimUndo` dihapus pada klaim sukses; (iii)
 pemulihan **tidak pernah** menghapus `active` berdasarkan id, hanya lewat `claimUndo`; (iv) `live.claim == true`
 **tanpa** `claimUndo` (tidak bisa terjadi lewat urutan ini; hanya simpanan rusak) → `claim` dibuang, sesi `live` dibuang,
 turnamen lain tidak disentuh; (v) `LiveHostController` tidak memuat `live` yang `claim: true`.
+
+**Aturan race GET (CH-13, tech-lead 2026-12-13; berlaku di boot dan di langkah 5 "jaringan/timeout")**: `gen` sama dan
+`hostKey` = 8 hex `SHA-256(H)` → selesaikan. Pulihkan **hanya kalau** amplop `404`, `gen` beda, atau `hostKey` lain
+**dan** `env.handover` null. `hostKey` lain **dan** `handover` masih ada → **tertunda** (jangan pulihkan): R17 yang lambat
+bisa sampai di relay setelah GET, relay menerimanya sampai `until` (jam relay) dan menyembunyikan `handover` sesudahnya,
+jadi hanya GET tanpa `handover` yang melihat hasil akhir (pola sama dengan GET terakhir host lama, 22.8a langkah 2).
+Memulihkan lebih awal membuang token `H` yang sudah berlaku di relay: host lama melepas, tidak ada host (22.13 #35).
+Tertunda paling lama ±20 detik sejak R17; sesudahnya GET berikutnya pasti memutuskan.
+
+**Klaim tertunda (CH-13, keputusan dba 2026-12-13)**: `ClaimBoot.pending` = GET gagal (tanpa internet / timeout), amplop
+tak terbaca, payload tak lolos 22.5.3, atau tertunda oleh aturan race. Hive **tidak pernah ditulis** selama tertunda, dan
+**tidak ada tulisan pengguna yang boleh terjadi** di keadaan itu (menulis ke salinan memori = hilang diam-diam; menulis
+ke Hive = bisa ditimpa pemulihan atau penyelesaian, dan hasil klaim belum diketahui). Jadi keadaan tertunda = **baca saja**,
+bukan "jalan terus lalu hilang":
+1. `finishInterruptedClaim` mengembalikan salinan memori pra-klaim untuk **dibaca** (Beranda, Klasemen, Bagikan turnamen
+   terakhir/selesai tetap bisa dibuka) dan menaikkan `claimPendingProvider` (true), membawa `TournamentStore` Hive yang
+   asli untuk diperiksa ulang. Native tidak pernah tertunda (`claimUndo` hanya ada di web).
+2. **Gerbang tulis = satu tempat**: `claimPendingProvider` true → `TournamentController` menolak (no-op, state tidak
+   berubah, `CommitResult.invalid`) semua mutator: `_commit`, `startIfNeeded`, akhiri/arsip (`state = null` +
+   `lastFinishedProvider`), `release`, `adoptRemote`/`adoptArchived`, dan `saveLastSettings`. Kontrol yang memicunya
+   (Mulai turnamen, Lanjutkan, Mulai dari turnamen terakhir, tombol di Jadwal/Input Skor) **tidak tampil** (pola C10:
+   aksi di luar wewenang tidak tampil) sehingga tidak ada penolakan diam-diam yang terlihat. Tanpa teks baru.
+3. **Ulangi GET selama sesi**: `ClaimRecovery.finish(storeAsli, fetch)` tiap `SharedSyncController.interval` (10 detik,
+   batas tunggu `lastFetchTimeout` 5 detik) dan sekali lagi saat browser memicu `online`, selama tertunda. Hasil
+   `pending` → ulangi; `finished` / `restored` / `none` → **boot ulang** (`location.reload()`, bukan `location.replace(href)` yang hanya navigasi fragmen di URL `#/`; hash tetap,
+   stub tanpa efek di native). Salinan memori dijamin tidak berubah (gerbang 2), jadi tidak ada cek "sudah diubah?" dan
+   tidak ada keadaan campuran: boot ulang memuat Hive yang sudah diputuskan.
+4. **Wording baru tidak perlu.** Opsi security (toast "Tidak ada internet · data belum tersimpan") ditolak: tulisan
+   dibiarkan terjadi lalu hilang, dan menambah kalimat penjelas. Konsekuensi diterima: HP dengan klaim terputus **dan**
+   tanpa internet tidak bisa memulai turnamen sampai online (syarat ganda; klaim sendiri butuh internet beberapa detik
+   sebelumnya). Kalau host menganggap itu terlalu keras, usul teks (butuh persetujuan host): tombol Mulai turnamen
+   tetap tampil nonaktif berlabel "Menyerahkan…" (teks yang sudah ada, keputusan 172).
+5. `_resolveLater` (langkah 5, sesi berjalan) memakai aturan race yang sama dan timer yang sama; ia sudah mengulang tiap
+   10 detik dan memromosikan di tempat, jadi tidak perlu boot ulang.
+
+**Kegagalan simpanan saat pemulihan/penyelesaian (security CH-13, diterima dba)**:
+(i) tulisan Hive di `ClaimRecovery.finish` gagal (kuota, box mati) → `finishInterruptedClaim` **tidak melempar** sebelum
+`runApp`; hasilnya diperlakukan `pending` (baca saja, ulangi sesuai di atas). Aman diulang: `restoreClaimUndo`,
+`saveLive`, `saveActive`, `clearClaimUndo` idempoten terhadap tabel langkah 6.
+(ii) **`claimUndo` basi** (klaim sah, `clearClaimUndo` gagal, host sudah berjalan lanjut): pulihkan **hanya kalau** `live`
+mentah sekarang == `undo.live` **dan** `active` mentah sekarang == `undo.active` (perbandingan String mentah, kunci
+tidak ada == tidak ada); selain itu **hapus `claimUndo`** (hasil `finished`). `live == null` saja bukan alasan
+memulihkan (host bisa sudah Hentikan live). Pengetatan dba atas usul security: tambahan `active` karena `live` tidak ada
+== `undo.live` tidak ada. Sisa yang diterima: `clearClaimUndo` gagal dua kali, `undo.active` dan `undo.live` kosong, lalu
+host mengakhiri turnamen dan menghentikan live (keadaan identik dengan 4.1) → `lastFinished` ditimpa isi lama. Pencegah:
+`_promote` **mengulang `clearClaimUndo` setelah `promote()`** (store yang sudah dipromosikan menerima tulisan; gagal
+ditelan, boot menyelesaikan).
+(iii) `active` **ada tetapi tak terbaca** (kunci mentah ada, `decode` null) → `writeClaim` mengembalikan
+`ClaimWrite.running` (R18 `active`), Hive tidak disentuh, `claimUndo` tidak ditulis. Tidak ditimpa karena isinya mungkin
+turnamen berjalan yang rusak sebagian; host membersihkannya lewat jalur "simpanan rusak" biasa, bukan lewat klaim.
 
 **`persist()`**: `navigator.storage.persist()` dipanggil **hanya setelah klaim berhasil** (R17 `200`, setelah `promote()`),
 bukan di jalur lain. Usulan dba "juga saat host biasa mulai turnamen/live" **ditunda** (22.6): mengubah mode sendiri
@@ -808,6 +858,11 @@ browser"), karena data di sana tidak terjamin; ini tulisan UI, bukan keputusan d
   yang berbagi satu "IndexedDB" palsu: tab co-host membuka box, tab lain mulai turnamen, klaim di tab co-host → R18
   `active` (bukan menimpa).
 - Cek `gen` sebelum pelepasan: `gen` amplop ≠ `LiveSession.gen` → turnamen tetap di HP ini; `gen` sesi null → lolos.
+- Klaim tertunda (CH-13): GET melempar / `hostKey` lain + `handover` ada → `pending`, nol `put`/`delete` di Hive, gerbang tulis
+  menolak tiap mutator (state sama, nol tulisan), pemeriksaan ulang `finished`/`restored` → boot ulang dipanggil sekali.
+  `hostKey` lain + `handover` null / `gen` beda / 404 → `restored`. `finish` melempar saat tulis (box palsu gagal `put`) →
+  `pending`, bukan lempar. `claimUndo` basi: `live`/`active` mentah beda dari `undo` → `claimUndo` dihapus, tidak ada yang
+  dipulihkan; sama → dipulihkan. `active` ada tak terbaca → `ClaimWrite.running`, nol tulisan.
 - Batas 22.5.4 (CH-15): lihat "Batas ukuran 22.5.4" di bawah (angka di batas `ok`, +1 `null`, `canEncode` sama).
 - Fixture skema 2 yang sudah ada tetap lolos tanpa perubahan (tidak ada fixture payload baru).
 

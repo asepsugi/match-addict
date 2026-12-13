@@ -1,23 +1,33 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:match_addict/core/app_version.dart';
+import 'package:match_addict/features/live/capabilities.dart';
+import 'package:match_addict/features/live/co_host_mode.dart';
+import 'package:match_addict/features/live/co_host_session.dart';
 import 'package:match_addict/features/live/handover.dart';
 import 'package:match_addict/features/live/live_host_controller.dart';
 import 'package:match_addict/features/live/shared_sync.dart';
 import 'package:match_addict/features/schedule/tournament_controller.dart';
+import 'package:match_addict/models/models.dart';
 import 'package:match_addict/services/live/co_host.dart';
 import 'package:match_addict/services/live/live_relay.dart';
 import 'package:match_addict/services/live/sha256.dart';
+import 'package:match_addict/services/live/tab_session.dart' hide CoHostCredential;
+import 'package:match_addict/services/storage/co_host_store.dart';
 import 'package:match_addict/services/storage/tournament_codec.dart';
+import 'package:match_addict/services/storage/tournament_store.dart';
 
 import 'co_host_fixture.dart';
 
-/// Serah host, sisi HP host lama (logic.md 22.8a; sisi HP yang ditunjuk = CH-13): `HandoverController.handOver`,
-/// pelepasan, baris dialog. Klaim HP ditunjuk ditiru langsung ke relay (R17/R18). Nama test = ID PRD (22.12).
+/// Serah host (logic.md 22.8a). Sisi HP host lama: `HandoverController.handOver`, pelepasan, baris dialog; di sana
+/// klaim HP ditunjuk ditiru langsung ke relay (R17/R18). Sisi HP co-host yang ditunjuk (CH-13, grup "sisi Rina"):
+/// `HandoverController.claim` di atas `CoHostStore` + boot `finishInterruptedClaim`. Nama test = ID PRD (22.12).
 
 /// Token host baru Rina (`H`, 64 hex) dan hash-nya untuk R17.
 final _h = sha256Hex('rina-host-baru');
@@ -91,6 +101,187 @@ class _Gate {
 
   List<Override> get overrides => [liveRelayProvider.overrideWithValue(relay)];
 }
+
+// ---- sisi HP co-host yang ditunjuk (22.8a langkah 0–6, CH-13) --------------------------------------------------------
+
+/// IndexedDB satu browser: tiap box memuat salinan utuh saat dibuka (Hive web, dba (c)). Tiap tulisan tercatat
+/// ([log]) supaya urutan dan isi klaim terbukti. [freezeAfter] = putus: setelah n tulisan berhasil, tulisan berikutnya
+/// tidak pernah selesai (tab tertutup / baterai habis). [failAt] = tulisan ke-n gagal (kuota), sesudahnya normal.
+class _Idb {
+  final data = <String, String>{};
+  final log = <String>[];
+  int writes = 0;
+  int? freezeAfter;
+  int? failAt;
+  _Box open() => _Box(this);
+}
+
+class _Box implements Box<String> {
+  final _Idb idb;
+  final Map<String, String> _cache;
+  _Box(this.idb) : _cache = Map.of(idb.data);
+
+  @override
+  String? get(dynamic key, {String? defaultValue}) => _cache[key] ?? defaultValue;
+
+  Future<void> _write(String op, String key, void Function() apply) {
+    if (idb.freezeAfter != null && idb.writes >= idb.freezeAfter!) return Completer<void>().future;
+    idb.writes++;
+    if (idb.failAt == idb.writes) return Future.error(Exception('kuota penuh'));
+    idb.log.add('$op $key');
+    apply();
+    return Future.value();
+  }
+
+  @override
+  Future<void> put(dynamic key, String value) => _write('put', key as String, () {
+    _cache[key] = value;
+    idb.data[key] = value;
+  });
+
+  @override
+  Future<void> delete(dynamic key) => _write('delete', key as String, () {
+    _cache.remove(key);
+    idb.data.remove(key);
+  });
+
+  @override
+  Future<void> close() async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    idb.log.add('${invocation.memberName}');
+    return super.noSuchMethod(invocation);
+  }
+}
+
+enum _ClaimNet {
+  normal,
+
+  /// R17 tidak sampai, lalu sinyal hilang (GET sesudahnya juga gagal).
+  lost,
+
+  /// R17 sampai di relay, balasannya hilang.
+  dropResponse,
+
+  /// Relay menjawab R17 `400` (SEC-4).
+  badRequest,
+
+  /// R17 tertahan di jaringan sampai [_CoNet.release] (melewati batas tunggu 10 detik), lalu baru sampai di relay.
+  slow,
+}
+
+/// Jaringan HP co-host di atas relay tiruan, dengan gangguan khusus R17.
+class _CoNet {
+  final CoHostWorld w;
+  _CoNet(this.w);
+
+  bool offline = false;
+  _ClaimNet claim = _ClaimNet.normal;
+  final release = Completer<void>();
+  final requests = <String>[];
+
+  late final relay = LiveRelay(
+    base: Uri.parse('https://relay.test'),
+    client: MockClient((req) async {
+      if (offline) throw http.ClientException('tidak ada internet');
+      final isClaim = req.url.path.endsWith('/handover/claim');
+      requests.add('${req.method} ${req.url.path}');
+      if (isClaim && claim == _ClaimNet.lost) {
+        offline = true;
+        throw http.ClientException('putus');
+      }
+      if (isClaim && claim == _ClaimNet.badRequest) return http.Response('', 400);
+      if (isClaim && claim == _ClaimNet.slow) await release.future;
+      final copy = http.Request(req.method, req.url)
+        ..headers.addAll(req.headers)
+        ..bodyBytes = req.bodyBytes;
+      final res = await http.Response.fromStream(await w.fake.client.send(copy));
+      if (isClaim && claim == _ClaimNet.dropResponse) throw http.ClientException('balasan hilang');
+      return res;
+    }),
+  );
+}
+
+/// HP co-host dengan `CoHostStore` di atas [_Idb] (seperti `main()` mode co-host + `MabarApp`).
+class _Designated {
+  final Phone phone;
+  final _Idb idb;
+  final CoHostStore store;
+  final MemoryTabSession tab;
+  final _CoNet net;
+  int persists = 0;
+  _Designated(this.phone, this.idb, this.store, this.tab, this.net);
+
+  ProviderContainer get c => phone.c;
+  HandoverController get handover => c.read(handoverProvider.notifier);
+  LiveSession? get hiveLive => LiveSession.fromJson(idb.data['live']);
+  ActiveTournament? get hiveActive => TournamentCodec.decode(idb.data['active']);
+}
+
+Future<_Designated> _joinDesignated(
+  CoHostWorld w,
+  String token,
+  String pin,
+  _Idb idb, {
+  bool privateMode = false,
+}) async {
+  final net = _CoNet(w);
+  final store = CoHostStore(privateMode ? null : idb.open(), open: () async => idb.open());
+  final tab = MemoryTabSession();
+  late final _Designated d;
+  final p = await w.join(
+    token,
+    pin,
+    overrides: [
+      ...coHostModeOverrides((code: garudaCode, token: token), store),
+      tabSessionProvider.overrideWithValue(tab),
+      liveRelayProvider.overrideWithValue(net.relay),
+      persistStorageProvider.overrideWithValue(() => d.persists++),
+    ],
+  );
+  p.c.listen(liveHostProvider, (_, __) {});
+  tab.write(garudaCode, t: token, s: p.sync.coHostCredential!.session);
+  return d = _Designated(p, idb, store, tab, net);
+}
+
+/// 19O dengan HP Rina ber-`CoHostStore`: v84 diakhiri, Selesai di HP Andi (slot terakhir), Rina & Budi co-host.
+Future<_Designated> _v84Rina(CoHostWorld w, WidgetTester tester, _Idb idb, {bool privateMode = false}) async {
+  await w.startGaruda();
+  await w.invite(rinaToken, rinaPin);
+  await w.invite(budiToken, budiPin);
+  final rina = await _joinDesignated(w, rinaToken, rinaPin, idb, privateMode: privateMode);
+  w.rina = rina.phone;
+  w.budi = await w.join(budiToken, budiPin);
+  await w.settle(tester);
+  w.now = DateTime(2026, 12, 11, 23, 5);
+  expect(await rina.phone.ctl.finishNow(), CommitResult.saved);
+  await w.cycle(tester);
+  await w.host.ctl.close();
+  w.now = DateTime(2026, 12, 11, 23, 15);
+  return rina;
+}
+
+/// Turnamen milik HP Rina sendiri (mode sendiri, tab app biasa): [finished] = sudah diakhiri.
+String _rinaOwn({required bool finished}) {
+  final c = ProviderContainer(overrides: [clockProvider.overrideWithValue(() => DateTime(2026, 12, 4, 19))]);
+  final ctl = c.read(tournamentProvider.notifier)..startIfNeeded(garudaConfig());
+  if (finished) ctl.finishNow();
+  final raw = TournamentCodec.encode(c.read(tournamentProvider)!);
+  c.dispose();
+  return raw;
+}
+
+String _idOf(String raw) => TournamentCodec.decode(raw)!.tournament.id;
+
+/// Simpanan Rina sebelum klaim: turnamen sendiri yang sudah diakhiri di slot aktif + turnamen terakhir lama.
+_Idb _rinaIdb() => _Idb()
+  ..data['active'] = _rinaOwn(finished: true)
+  ..data['lastFinished'] = _rinaOwn(finished: true);
+
+/// Amplop terbaru di relay (GET tanpa header, seperti sync).
+Future<LiveEnvelope> _envelope(CoHostWorld w) async =>
+    (await w.setup.fetchShared(garudaCode, since: 0, meta: 0)).envelope!;
 
 void main() {
   late CoHostWorld w;
@@ -406,5 +597,609 @@ void main() {
       expect(await _run(tester, f), HandoverResult.notConnected);
       w.dispose();
     });
+  });
+
+  group('sisi Rina (CH-13)', () {
+    const claimLog = 'POST K7M2QX handover claim';
+    int claims() => w.fake.log.where((l) => l == claimLog).length;
+
+    testWidgets('AC-CH25 19O: Rina klaim → Hive Rina active = v84, live token baru tanpa claim, promosi di tempat', (
+      tester,
+    ) async {
+      final idb = _Idb();
+      final rina = await _v84Rina(w, tester, idb);
+      expect(idb.log, isEmpty, reason: 'nol tulisan sebelum klaim (AC-CH3)');
+      final v84 = w.rev;
+      final v84Id = w.host.c.read(lastFinishedProvider)!.tournament.id;
+
+      expect(await _run(tester, _handover(w).handOver(1)), HandoverResult.handedOver);
+      await w.settle(tester);
+      // Urutan tulis 22.8a langkah 4–5 di browser yang belum punya turnamen (tanpa 4.2).
+      expect(idb.log.take(5), ['put claimUndo', 'put live', 'put active', 'put live', 'delete claimUndo']);
+      expect(idb.data.containsKey('claimUndo'), isFalse);
+      expect(rina.hiveActive!.tournament.id, v84Id);
+      expect(rina.hiveActive!.tournament.isFinished, isTrue);
+      final live = rina.hiveLive!;
+      expect(live.claim, isFalse);
+      expect(live.code, garudaCode);
+      expect(live.token, matches(RegExp(r'^[0-9a-f]{64}$')));
+      expect(sha256Hex(live.token).substring(0, 8), w.fake.state(garudaCode)!.hostKey);
+      expect(live.gen, w.fake.state(garudaCode)!.gen);
+      expect(live.coHosts.map((c) => c.slot), [2]);
+
+      // Promosi di tempat: tag "1 co-host", wewenang host, sesi tab dihapus, persist sekali, toast.
+      expect(rina.c.read(coHostPromotedProvider), isTrue);
+      expect(rina.c.read(capabilitiesProvider).role, AppRole.host);
+      expect(rina.phone.view!.role, SyncRole.host);
+      expect(rina.phone.session!.token, live.token);
+      expect(rina.c.read(liveHostProvider)!.code, garudaCode);
+      expect(rina.tab.read(garudaCode), isNull);
+      expect(rina.persists, 1);
+      expect(rina.c.read(claimedNoticeProvider), 1);
+      expect(rina.phone.active!.tournament.id, v84Id, reason: 'tournamentProvider tidak di-invalidate');
+      expect(w.rev, v84);
+      expect(w.host.session, isNull);
+
+      await w.cycle(tester);
+      expect(rina.phone.view!.role, SyncRole.host);
+      expect(rina.phone.view!.status, SyncStatus.live);
+      expect(w.budi!.view!.status, SyncStatus.live);
+      expect(w.rev, v84);
+      w.dispose();
+    });
+
+    // Tabel 22.8a langkah 6. Simpanan Rina: turnamen sendiri yang sudah diakhiri (aktif) + turnamen terakhir lama, jadi
+    // tulisan klaim = 1 claimUndo, 2 lastFinished, 3 live{claim}, 4 active, R17, 5 live, 6 hapus claimUndo.
+    for (final (point, freeze, net, onlineResult, offlineResult) in [
+      ('4.1', 1, _ClaimNet.normal, ClaimBoot.restored, ClaimBoot.restored),
+      ('4.2', 2, _ClaimNet.normal, ClaimBoot.restored, ClaimBoot.restored),
+      ('4.3', 3, _ClaimNet.normal, ClaimBoot.restored, ClaimBoot.pending),
+      ('4.4 (R17 tidak sampai)', null, _ClaimNet.lost, ClaimBoot.restored, ClaimBoot.pending),
+      ('R17 200', 4, _ClaimNet.normal, ClaimBoot.finished, ClaimBoot.pending),
+      ('R17 200, sebelum claimUndo dihapus', 5, _ClaimNet.normal, ClaimBoot.finished, ClaimBoot.finished),
+    ]) {
+      for (final online in [true, false]) {
+        testWidgets('AC-CH25 putus (dba): putus setelah $point, boot ${online ? 'online' : 'offline'}', (tester) async {
+          final idb = _rinaIdb();
+          final original = Map.of(idb.data);
+          final ownId = _idOf(original['active']!);
+          final oldLastId = _idOf(original['lastFinished']!);
+          final rina = await _v84Rina(w, tester, idb);
+          final v84Id = w.host.c.read(lastFinishedProvider)!.tournament.id;
+          idb.freezeAfter = freeze;
+          rina.net.claim = net;
+          await _run(tester, _handover(w).handOver(1));
+          expect(claims(), freeze != null && freeze >= 4 ? 1 : 0, reason: 'simpan dulu, baru R17');
+
+          // Tab tertutup di titik itu; boot ulang di atas IndexedDB yang sama, setelah `until` serah lewat (jam relay).
+          w.drop(rina.phone);
+          idb.freezeAfter = null;
+          w.now = w.now.add(const Duration(seconds: 21));
+          var persists = 0;
+          final relay = (Net(w.fake)..mode = online ? NetMode.online : NetMode.offline).relay;
+          final boot = await finishInterruptedClaim(TournamentStore(idb.open()), relay, persist: () => persists++);
+          final store = boot.store;
+          final result = online ? onlineResult : offlineResult;
+          expect(boot.pending != null, result == ClaimBoot.pending, reason: 'baca saja hanya saat tertunda');
+          switch (result) {
+            case ClaimBoot.restored:
+              expect(idb.data, original, reason: 'dipulihkan mentah dari claimUndo');
+              expect(store.loadLastFinished()!.tournament.id, oldLastId, reason: 'turnamen terakhir lama kembali');
+              expect(hostsLive(store, garudaCode), isFalse);
+              expect(persists, 0);
+            case ClaimBoot.pending:
+              expect(idb.data.containsKey('claimUndo'), isTrue, reason: 'Hive dibiarkan sampai GET berhasil');
+              expect(store.loadActive()!.tournament.id, ownId, reason: 'turnamen hasil klaim tidak tampil');
+              expect(store.loadLastFinished()!.tournament.id, oldLastId);
+              expect(store.loadLive(), isNull);
+              expect(hostsLive(store, garudaCode), isFalse);
+            case ClaimBoot.finished:
+              expect(idb.data.containsKey('claimUndo'), isFalse);
+              expect(LiveSession.fromJson(idb.data['live'])!.claim, isFalse);
+              expect(store.loadActive()!.tournament.id, v84Id);
+              expect(store.loadLastFinished()!.tournament.id, ownId, reason: 'turnamen diakhiri Rina menggantikan');
+              expect(hostsLive(store, garudaCode), isTrue, reason: 'hostsLive dicek ulang → boot host');
+              expect(persists, 1);
+            case ClaimBoot.none:
+              fail('bukan hasil tabel');
+          }
+          w.dispose();
+        });
+      }
+    }
+
+    testWidgets('AC-CH26 setelah 19O: Rina Lanjutkan → Undang slot 1 PIN 6047; token Andi 403; Cabut Budi; Hentikan', (
+      tester,
+    ) async {
+      final rina = await _v84Rina(w, tester, _Idb());
+      final andiToken = w.host.session!.token;
+      expect(await _run(tester, _handover(w).handOver(1)), HandoverResult.handedOver);
+      await w.settle(tester);
+      final v84 = w.rev;
+      w.now = DateTime(2026, 12, 12, 10);
+      expect(await rina.phone.ctl.resume({'c1': 60}), CommitResult.saved);
+      expect(w.rev, v84 + 1);
+
+      w.fake.nextInvites.add((token: 'R7NA2B3C4D5E6F7G8H9J', pin: nextPins[1]));
+      final live = rina.c.read(liveHostProvider.notifier);
+      final inv = await live.inviteCoHost();
+      expect(inv.status, CoHostInviteStatus.invited);
+      expect(inv.invite!.slot, 1);
+      expect(inv.invite!.pin, '6047');
+      expect(rina.phone.session!.coHosts.map((c) => c.slot), [1, 2]);
+
+      // Token Andi: R5, R6, R9–R12, R16 ditolak.
+      final payload = w.relayPayload;
+      final forbidden = isA<LiveRelayException>().having((e) => e.status, 'status', 403);
+      await expectLater(w.setup.push(garudaCode, andiToken, payload), throwsA(forbidden));
+      expect(
+        (await w.setup.write(garudaCode, andiToken, payload, ifMatch: w.rev) as LiveRefused).reason,
+        LiveRefusal.forbidden,
+      );
+      expect((await w.setup.invite(garudaCode, andiToken) as LiveRefused).reason, LiveRefusal.forbidden);
+      expect((await w.setup.revoke(garudaCode, andiToken, 2) as LiveRefused).reason, LiveRefusal.forbidden);
+      expect((await w.setup.revokeAll(garudaCode, andiToken) as LiveRefused).reason, LiveRefusal.forbidden);
+      await expectLater(w.setup.delete(garudaCode, andiToken), throwsA(forbidden));
+      expect((await w.setup.handOver(garudaCode, andiToken, 2) as LiveRefused).reason, LiveRefusal.forbidden);
+
+      expect(await live.revokeCoHost(2), CoHostRevokeStatus.done);
+      expect(rina.phone.session!.coHosts.map((c) => c.slot), [1]);
+      await w.cycle(tester);
+      expect(w.budi!.view!.status, SyncStatus.revoked);
+
+      expect(await live.stop(), isTrue);
+      expect(rina.phone.session, isNull);
+      expect(w.fake.lives.containsKey(garudaCode), isFalse);
+      w.dispose();
+    });
+
+    testWidgets('AC-CH27 setelah 19O: alamat biasa offline → turnamen dari Hive Rina; link lama → boot host; Cabut '
+        'semua offline → takeover', (tester) async {
+      final idb = _Idb();
+      final rina = await _v84Rina(w, tester, idb);
+      expect(await _run(tester, _handover(w).handOver(1)), HandoverResult.handedOver);
+      await w.settle(tester);
+      final v84Id = rina.hiveActive!.tournament.id;
+      w.drop(rina.phone);
+
+      final offline = (Net(w.fake)..mode = NetMode.offline).relay;
+      final store = (await finishInterruptedClaim(TournamentStore(idb.open()), offline, persist: () {})).store;
+      expect(hostsLive(store, garudaCode), isTrue, reason: 'link co-host lama → boot host tanpa layar PIN (U-CH25)');
+      final again = w.openHost(store: store, net: NetMode.offline);
+      expect(again.active!.tournament.id, v84Id);
+      expect(again.active!.tournament.isFinished, isTrue);
+      expect(again.session!.code, garudaCode);
+      expect(again.c.read(capabilitiesProvider).role, AppRole.host);
+
+      again.c.read(liveHostProvider.notifier).revokeAllOffline();
+      expect(again.session!.coHosts, isEmpty);
+      expect(LiveSession.fromJson(idb.data['live'])!.coHosts, isEmpty);
+      again.net.mode = NetMode.online;
+      await w.settle(tester, LiveHostController.retryDelay);
+      expect(w.fake.state(garudaCode)!.cohosts, isEmpty, reason: 'R5 = takeover, co-host dicabut');
+      await w.cycle(tester);
+      expect(w.budi!.view!.status, SyncStatus.revoked);
+      w.dispose();
+    });
+
+    testWidgets('AC-CH28 dua-tab (dba) + varian: tab app biasa memulai turnamen setelah dialog dibuka → reopen → R18 '
+        'active, Hive tidak tersentuh', (tester) async {
+      final idb = _Idb();
+      final rina = await _v84Rina(w, tester, idb);
+      expect(_handover(w).rows()!.every((r) => r.enabled), isTrue);
+      // Tab app biasa lain di browser Rina menulis ke IndexedDB; box tab co-host tidak melihatnya tanpa reopen.
+      final own = _rinaOwn(finished: false);
+      idb.data['active'] = own;
+      expect(rina.store.ownHasRunning(), isFalse, reason: 'snapshot box tab co-host basi');
+      expect(await _run(tester, _handover(w).handOver(1)), HandoverResult.active);
+      expect(idb.log, isEmpty);
+      expect(idb.data, {'active': own});
+      expect(claims(), 0);
+      expect(rina.c.read(coHostPromotedProvider), isFalse);
+      expect(w.host.session, isNotNull);
+      expect(w.host.c.read(lastFinishedProvider), isNotNull);
+      w.dispose();
+    });
+
+    testWidgets('AC-CH28 privat (dba): CoHostStore di atas memori (canPromote false) → noStorage + R18 invalid, nol '
+        'tulisan', (tester) async {
+      final idb = _Idb();
+      final rina = await _v84Rina(w, tester, idb, privateMode: true);
+      expect(rina.store.canPromote, isFalse);
+      expect(await w.setup.handOver(garudaCode, w.host.session!.token, 1), isA<LiveOk<int>>());
+      expect(await rina.handover.claim(await _envelope(w), 1), ClaimResult.noStorage);
+      expect(w.fake.state(garudaCode)!.declined, (slot: 1, reason: 'invalid'));
+      expect(idb.log, isEmpty);
+      expect(idb.data, isEmpty);
+      expect(claims(), 0);
+      expect(rina.c.read(coHostPromotedProvider), isFalse);
+      // Lewat serah HP Andi: "tidak bisa menerima · belum diserahkan".
+      expect(await _run(tester, _handover(w).handOver(1)), HandoverResult.invalid);
+      expect(w.host.c.read(lastFinishedProvider), isNotNull);
+      w.dispose();
+    });
+
+    testWidgets('AC-CH28 putus: balasan R17 hilang, Andi offline saat GET terakhir → Rina GET → host; Andi online → '
+        'pelepasan', (tester) async {
+      final idb = _Idb();
+      final rina = await _v84Rina(w, tester, idb);
+      rina.net.claim = _ClaimNet.dropResponse;
+      final f = _handover(w).handOver(1);
+      await w.settle(tester);
+      w.host.net.mode = NetMode.offline;
+      expect(await _run(tester, f), HandoverResult.offline);
+      expect(claims(), 1, reason: 'tidak klaim ulang membabi buta');
+      expect(rina.c.read(coHostPromotedProvider), isTrue);
+      expect(rina.hiveLive!.claim, isFalse);
+      expect(idb.data.containsKey('claimUndo'), isFalse);
+      expect(sha256Hex(rina.hiveLive!.token).substring(0, 8), w.fake.state(garudaCode)!.hostKey);
+      expect(w.host.session, isNotNull, reason: 'Andi belum tahu');
+
+      w.host.net.mode = NetMode.online;
+      await w.cycle(tester);
+      expect(w.host.session, isNull);
+      expect(w.host.c.read(handedOverNoticeProvider)!.slot, 1);
+      w.dispose();
+    });
+
+    testWidgets('AC-CH28 kedaluwarsa: Rina klaim setelah until → 410 → Hive Rina dipulihkan; Andi tetap host', (
+      tester,
+    ) async {
+      final idb = _rinaIdb();
+      final original = Map.of(idb.data);
+      final rina = await _v84Rina(w, tester, idb);
+      expect(await w.setup.handOver(garudaCode, w.host.session!.token, 1), isA<LiveOk<int>>());
+      final env = await _envelope(w);
+      expect(env.handover, 1);
+      w.now = w.now.add(const Duration(seconds: 21));
+      expect(await rina.handover.claim(env, 1), ClaimResult.refused);
+      expect(claims(), 1);
+      expect(idb.data, original);
+      expect(idb.log, [
+        'put claimUndo',
+        'put lastFinished',
+        'put live',
+        'put active',
+        'put active',
+        'put lastFinished',
+        'delete live',
+        'delete claimUndo',
+      ]);
+      expect(rina.c.read(coHostPromotedProvider), isFalse);
+      await w.cycle(tester);
+      expect(w.host.session, isNotNull);
+      expect(w.host.c.read(lastFinishedProvider), isNotNull);
+      w.dispose();
+    });
+
+    testWidgets('AC-CH30 (klien): co-host tidak memulai serah; Budi tidak mengklaim serah ke slot 1, R17 paksa → 410', (
+      tester,
+    ) async {
+      await w.startGaruda();
+      await w.invite(rinaToken, rinaPin);
+      await w.invite(budiToken, budiPin);
+      final rina = await _joinDesignated(w, rinaToken, rinaPin, _Idb());
+      final budiIdb = _Idb();
+      final budi = await _joinDesignated(w, budiToken, budiPin, budiIdb);
+      await w.settle(tester);
+      expect(await rina.handover.handOver(2), HandoverResult.gone, reason: 'co-host tanpa sesi host');
+      expect(w.fake.log.where((l) => l == 'POST K7M2QX handover'), isEmpty);
+
+      expect(await w.setup.handOver(garudaCode, w.host.session!.token, 1), isA<LiveOk<int>>());
+      final env = await _envelope(w);
+      await w.cycle(tester);
+      expect(budi.net.requests.where((r) => r.endsWith('/handover/claim')), isEmpty);
+      expect(budiIdb.log, isEmpty);
+      expect(rina.c.read(coHostPromotedProvider), isTrue);
+
+      expect(await budi.handover.claim(env, 2), ClaimResult.refused);
+      expect(budiIdb.data, isEmpty, reason: 'dipulihkan');
+      expect(budi.c.read(coHostPromotedProvider), isFalse);
+      w.dispose();
+    });
+
+    testWidgets('SEC-4 (klien menerima 400): dipulihkan, serah tetap tertunda, tokenHash relay tidak berubah', (
+      tester,
+    ) async {
+      final idb = _rinaIdb();
+      final original = Map.of(idb.data);
+      final rina = await _v84Rina(w, tester, idb);
+      rina.net.claim = _ClaimNet.badRequest;
+      expect(await w.setup.handOver(garudaCode, w.host.session!.token, 1), isA<LiveOk<int>>());
+      final hash = w.fake.state(garudaCode)!.tokenHash;
+      expect(await rina.handover.claim(await _envelope(w), 1), ClaimResult.refused);
+      expect(idb.data, original);
+      expect(w.fake.state(garudaCode)!.tokenHash, hash);
+      expect(w.fake.state(garudaCode)!.handover?.slot, 1);
+      expect(rina.c.read(coHostPromotedProvider), isFalse);
+      w.dispose();
+    });
+
+    testWidgets('412: Budi menyimpan v85 setelah serah dimulai → pulihkan, klaim lagi dengan payload terbaru', (
+      tester,
+    ) async {
+      final idb = _Idb();
+      final rina = await _v84Rina(w, tester, idb);
+      expect(await w.setup.handOver(garudaCode, w.host.session!.token, 1), isA<LiveOk<int>>());
+      final env = await _envelope(w);
+      expect(await w.budi!.ctl.resume({'c1': 60}), CommitResult.saved);
+      final latest = TournamentCodec.decode(w.relayPayload)!;
+      expect(await rina.handover.claim(env, 1), ClaimResult.claimed);
+      expect(claims(), 2);
+      expect(TournamentCodec.encode(rina.hiveActive!), TournamentCodec.encode(latest));
+      expect(idb.log.take(12), [
+        'put claimUndo',
+        'put live',
+        'put active',
+        'delete active',
+        'delete lastFinished',
+        'delete live',
+        'delete claimUndo',
+        'put claimUndo',
+        'put live',
+        'put active',
+        'put live',
+        'delete claimUndo',
+      ]);
+      expect(rina.c.read(coHostPromotedProvider), isTrue);
+      await w.settle(tester);
+      w.dispose();
+    });
+
+    testWidgets('tulisan gagal (kuota) di 4.3 → pulihkan dari claimUndo, R18 invalid, tanpa R17', (tester) async {
+      final idb = _rinaIdb();
+      final original = Map.of(idb.data);
+      final rina = await _v84Rina(w, tester, idb);
+      idb.failAt = 3;
+      expect(await _run(tester, _handover(w).handOver(1)), HandoverResult.invalid);
+      expect(idb.data, original);
+      expect(idb.log, [
+        'put claimUndo',
+        'put lastFinished',
+        'put active',
+        'put lastFinished',
+        'delete live',
+        'delete claimUndo',
+      ]);
+      expect(claims(), 0);
+      expect(rina.c.read(coHostPromotedProvider), isFalse);
+      w.dispose();
+    });
+
+    testWidgets('sesi claim: true diabaikan LiveHostController dan HandoverController sampai klaim selesai', (
+      tester,
+    ) async {
+      final idb = _Idb();
+      final rina = await _v84Rina(w, tester, idb);
+      // Putus setelah 4.3 (browser kosong: claimUndo, live{claim}; active belum).
+      idb.freezeAfter = 2;
+      final f = _handover(w).handOver(1);
+      await w.settle(tester, SharedSyncController.interval);
+      expect(idb.log, ['put claimUndo', 'put live']);
+      expect(rina.hiveLive!.claim, isTrue);
+      expect(rina.phone.session, isNull);
+      expect(rina.c.read(liveHostProvider), isNull);
+      expect(rina.handover.rows(), isNull);
+      expect(rina.c.read(coHostPromotedProvider), isFalse);
+      expect(rina.phone.view!.role, SyncRole.coHost);
+      expect(await _run(tester, f), HandoverResult.notConnected);
+
+      // App biasa di atas Hive yang sama tanpa boot: sesi claim tidak dimuat, tidak ada kiriman.
+      final puts = w.fake.log.where((l) => l.startsWith('PUT')).length;
+      final plain = w.openHost(store: TournamentStore(idb.open()));
+      await w.settle(tester);
+      expect(plain.c.read(liveHostProvider), isNull);
+      expect(plain.c.read(handoverProvider.notifier).rows(), isNull);
+      expect(w.fake.log.where((l) => l.startsWith('PUT')).length, puts);
+      w.dispose();
+    });
+
+    for (final arrives in [true, false]) {
+      testWidgets(
+        'AC-CH28 R17 lambat${arrives ? '' : ' (varian: R17 tidak pernah sampai)'}: GET saat serah masih tertunda → '
+        'tetap tertunda, Hive tetap',
+        (tester) async {
+          final idb = _Idb();
+          final rina = await _v84Rina(w, tester, idb);
+          final andiKey = w.fake.state(garudaCode)!.hostKey;
+          rina.net.claim = _ClaimNet.slow;
+          expect(await w.setup.handOver(garudaCode, w.host.session!.token, 1), isA<LiveOk<int>>());
+          await w.cycle(tester);
+          expect(idb.log, ['put claimUndo', 'put live', 'put active'], reason: 'simpan dulu, R17 tertahan');
+          // Batas tunggu R17 lewat → GET pertama: `hostKey` lama + `handover` masih ada → tertunda.
+          await w.settle(tester, SharedSyncController.timeout);
+          expect(rina.hiveLive!.claim, isTrue);
+          expect(idb.data.containsKey('claimUndo'), isTrue);
+          expect(rina.c.read(coHostPromotedProvider), isFalse);
+          if (arrives) {
+            rina.net.release.complete();
+            await w.settle(tester);
+            expect(w.fake.state(garudaCode)!.hostKey, sha256Hex(rina.hiveLive!.token).substring(0, 8));
+            await w.settle(tester, SharedSyncController.interval);
+            expect(rina.c.read(coHostPromotedProvider), isTrue);
+            expect(rina.hiveLive!.claim, isFalse);
+            expect(idb.data.containsKey('claimUndo'), isFalse);
+          } else {
+            w.now = w.now.add(const Duration(seconds: 21));
+            await w.settle(tester, SharedSyncController.interval);
+            expect(idb.data, isEmpty, reason: 'setelah until (handover null) → dipulihkan');
+            expect(rina.c.read(coHostPromotedProvider), isFalse);
+            expect(w.fake.state(garudaCode)!.hostKey, andiKey);
+          }
+          w.dispose();
+        },
+      );
+    }
+
+    testWidgets('klaim tertunda (dba): baca saja — semua mutator ditolak, nol tulisan; GET terjawab → boot ulang', (
+      tester,
+    ) async {
+      final idb = _rinaIdb();
+      final rina = await _v84Rina(w, tester, idb);
+      // R17 `200`, lalu tab tertutup sebelum `live` tanpa `claim` tertulis; boot tanpa internet.
+      idb.freezeAfter = 4;
+      await _run(tester, _handover(w).handOver(1));
+      w.drop(rina.phone);
+      idb.freezeAfter = null;
+      final net = Net(w.fake)..mode = NetMode.offline;
+      final boot = await finishInterruptedClaim(TournamentStore(idb.open()), net.relay, persist: () {});
+      expect(boot.pending, isNotNull);
+      final before = Map.of(idb.data);
+      idb.log.clear();
+
+      var reloads = 0;
+      void Function()? online;
+      final c = ProviderContainer(
+        overrides: [
+          tournamentStoreProvider.overrideWithValue(boot.store),
+          pendingClaimStoreProvider.overrideWithValue(boot.pending),
+          clockProvider.overrideWithValue(() => w.now),
+          liveRelayProvider.overrideWithValue(net.relay),
+          reloadPageProvider.overrideWithValue(() => reloads++),
+          onlineListenerProvider.overrideWithValue((f) {
+            online = f;
+            return () {};
+          }),
+          persistStorageProvider.overrideWithValue(() {}),
+        ],
+      );
+      c.listen(claimPendingWatcherProvider, (_, __) {});
+      c.listen(liveHostProvider, (_, __) {});
+      expect(c.read(claimPendingProvider), isTrue);
+      final ctl = c.read(tournamentProvider.notifier);
+      final own = c.read(tournamentProvider)!;
+      final last = c.read(lastFinishedProvider)!;
+      final relayCopy = TournamentCodec.decode(w.relayPayload)!;
+      expect(await ctl.resume({'c1': 60}, from: last), CommitResult.invalid);
+      expect(await ctl.resume({'c1': 60}, from: own), CommitResult.invalid);
+      expect(await ctl.finishNow(), CommitResult.invalid);
+      expect(await ctl.generateNextRound(), CommitResult.invalid);
+      expect(await ctl.addCourt(name: 'Court 5', colorIndex: 4, bookingMinutes: 60), CommitResult.invalid);
+      ctl.startIfNeeded(garudaConfig());
+      await ctl.close();
+      ctl.adoptRemote(relayCopy);
+      await ctl.adoptArchived(relayCopy);
+      await ctl.release(own.tournament.id);
+      expect(identical(c.read(tournamentProvider), own), isTrue);
+      expect(identical(c.read(lastFinishedProvider), last), isTrue);
+      expect(boot.store.loadLastSettings(SportType.padel), isNull, reason: 'saveLastSettings ikut ditolak');
+      expect(idb.log, isEmpty);
+      expect(idb.data, before);
+
+      // GET gagal tiap 10 detik → tetap tertunda; event `online` → GET terjawab → boot ulang.
+      await w.settle(tester, SharedSyncController.interval);
+      expect(reloads, 0);
+      expect(idb.data, before);
+      net.mode = NetMode.online;
+      online!();
+      await w.settle(tester);
+      expect(reloads, 1);
+      expect(idb.data.containsKey('claimUndo'), isFalse, reason: 'diputuskan di Hive asli, lalu boot ulang');
+      c.dispose();
+      w.dispose();
+    });
+
+    testWidgets('security #4: kunci active ada tapi tak terbaca → R18 active, Hive tidak tersentuh', (tester) async {
+      final idb = _Idb();
+      final rina = await _v84Rina(w, tester, idb);
+      idb.data['active'] = 'rusak';
+      expect(rina.store.ownHasRunning(), isFalse, reason: 'snapshot box basi');
+      expect(await _run(tester, _handover(w).handOver(1)), HandoverResult.active);
+      expect(idb.log, isEmpty);
+      expect(idb.data, {'active': 'rusak'});
+      expect(rina.store.ownHasRunning(), isTrue);
+      w.dispose();
+    });
+
+    test(
+      'security #1: tulisan Hive gagal saat boot → tertunda tanpa melempar; berhasil kemudian → dipulihkan',
+      () async {
+        final own = _rinaOwn(finished: true);
+        final idb = _Idb()
+          ..data['active'] = own
+          ..data['claimUndo'] = jsonEncode(ClaimUndo(active: own).toJson())
+          ..failAt = 1;
+        final relay = LiveRelay(
+          base: Uri.parse('https://relay.test'),
+          client: MockClient((_) async => throw http.ClientException('tidak ada internet')),
+        );
+        final boot = await finishInterruptedClaim(TournamentStore(idb.open()), relay, persist: () {});
+        expect(boot.pending, isNotNull);
+        expect(idb.data.containsKey('claimUndo'), isTrue);
+        idb.failAt = null;
+        expect(await ClaimRecovery.finish(TournamentStore(idb.open()), (_) => throw Exception()), ClaimBoot.restored);
+        expect(idb.data, {'active': own});
+      },
+    );
+
+    test(
+      'security #2: claimUndo basi (active berubah sesudahnya) → hanya claimUndo dihapus, isi tidak ditimpa',
+      () async {
+        final stale = _rinaOwn(finished: true);
+        final now = _rinaOwn(finished: false);
+        final idb = _Idb()
+          ..data['active'] = now
+          ..data['claimUndo'] = jsonEncode(ClaimUndo(active: stale).toJson());
+        expect(await ClaimRecovery.finish(TournamentStore(idb.open()), (_) => throw Exception()), ClaimBoot.restored);
+        expect(idb.log, ['delete claimUndo']);
+        expect(idb.data, {'active': now});
+      },
+    );
+
+    testWidgets('security #5: amplop klaim ber-gen null (tab juga gen null) → R18 invalid, nol tulisan Hive', (
+      tester,
+    ) async {
+      await w.startGaruda();
+      await w.invite(rinaToken, rinaPin);
+      // Diambil sebelum sync Andi melihat `gen` lain dan melepas sesinya (relay tetap menerima tokennya).
+      final andiToken = w.host.session!.token;
+      // DO tanpa `gen` (relay lama): dua `gen` null tidak membuktikan DO yang sama.
+      w.fake.state(garudaCode)!.gen = null;
+      final idb = _Idb();
+      final rina = await _joinDesignated(w, rinaToken, rinaPin, idb);
+      await w.settle(tester);
+      expect(rina.phone.active, isNotNull);
+      expect(rina.phone.sync.coHostGen, isNull);
+      expect(await w.setup.handOver(garudaCode, andiToken, 1), isA<LiveOk<int>>());
+      final env = await _envelope(w);
+      expect(env.gen, isNull);
+      expect(await rina.handover.claim(env, 1), ClaimResult.invalid);
+      expect(w.fake.state(garudaCode)!.declined, (slot: 1, reason: 'invalid'));
+      expect(claims(), 0);
+      expect(idb.log, isEmpty);
+      expect(idb.data, isEmpty);
+      expect(rina.c.read(coHostPromotedProvider), isFalse);
+      w.dispose();
+    });
+
+    test(
+      'boot: claim tanpa claimUndo → sesi dibuang; claimUndo tak terbaca → dihapus; tanpa klaim → tanpa tulisan',
+      () async {
+        final own = _rinaOwn(finished: false);
+        final live = jsonEncode(
+          LiveSession(tournamentId: 'x', code: garudaCode, token: sha256Hex('h'), claim: true).toJson(),
+        );
+        final idb = _Idb()
+          ..data['active'] = own
+          ..data['live'] = live;
+        var fetched = 0;
+        Future<({LiveEnvelope? envelope, bool gone})> fetch(String code) async {
+          fetched++;
+          throw Exception('tidak dipanggil');
+        }
+
+        expect(await ClaimRecovery.finish(TournamentStore(idb.open()), fetch), ClaimBoot.restored);
+        expect(idb.data, {'active': own});
+        idb.data
+          ..['claimUndo'] = '{"active":5}'
+          ..['live'] = live;
+        expect(await ClaimRecovery.finish(TournamentStore(idb.open()), fetch), ClaimBoot.restored);
+        expect(idb.data, {'active': own});
+        idb.log.clear();
+        expect(await ClaimRecovery.finish(TournamentStore(idb.open()), fetch), ClaimBoot.none);
+        expect(idb.log, isEmpty);
+        expect(fetched, 0);
+      },
+    );
   });
 }

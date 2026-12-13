@@ -153,6 +153,24 @@ class TournamentStore {
 
   Future<void> clearClaimUndo() => _write(_claimUndoKey, null);
 
+  /// Kunci `claimUndo` ada, terbaca atau tidak: klaim serah terputus (22.8a langkah 6; tak terbaca = "`claim` tanpa
+  /// `claimUndo`").
+  bool get hasClaimUndo => _read(_claimUndoKey) != null;
+
+  /// Salinan mentah `active`/`lastFinished`/`live` saat ini untuk [saveClaimUndo] (22.8a langkah 4.1): mentah supaya
+  /// pemulihan mengembalikan byte yang sama, termasuk simpanan yang tidak bisa didecode app ini.
+  ClaimUndo snapshotForClaim() =>
+      ClaimUndo(active: _read(_activeKey), lastFinished: _read(_lastFinishedKey), live: _read(_liveKey));
+
+  /// Pemulihan klaim serah dari [undo] (isi kunci `claimUndo`): tiga kunci ditulis ulang mentah, yang tadinya tidak ada
+  /// dihapus, lalu `claimUndo` dihapus terakhir supaya putus di tengah pemulihan diulang boot. Tidak ditelan.
+  Future<void> restoreClaimUndo(ClaimUndo undo) async {
+    await _write(_activeKey, undo.active);
+    await _write(_lastFinishedKey, undo.lastFinished);
+    await _write(_liveKey, undo.live);
+    await _write(_claimUndoKey, null);
+  }
+
   /// Slot aktif dikosongkan tanpa arsip (serah host, logic.md 22.8a).
   Future<void> clearActive() => _write(_activeKey, null);
 

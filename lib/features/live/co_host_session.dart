@@ -10,19 +10,10 @@ import '../../services/live/tab_session.dart' hide CoHostCredential;
 import '../../services/storage/co_host_store.dart';
 import '../../services/storage/tournament_codec.dart';
 import '../schedule/tournament_controller.dart';
+import 'co_host_mode.dart';
 import 'live_host_controller.dart';
 import 'open_home.dart';
 import 'shared_sync.dart';
-
-/// Link co-host `#/co/KODE-T` yang dibaca `main()` (22.7). Null = bukan mode co-host (app biasa, host, penonton).
-final coHostLinkProvider = Provider<({String code, String token})?>((ref) => null);
-
-/// HP co-host sudah dipromosikan jadi host lewat klaim serah (22.8a); diset CH-13. Sebelum itu HP co-host tidak boleh
-/// memulai live atau mengundang (security #1) dan perannya tidak pernah host.
-final coHostPromotedProvider = StateProvider<bool>((ref) => false);
-
-/// Sesi tab co-host (`sessionStorage`, 22.7a); di-override test dengan [MemoryTabSession].
-final tabSessionProvider = Provider<TabSession>((ref) => TabSession.browser());
 
 /// "Buka Match Addict" / Keluar & mulai baru: muat ulang web di alamat biasa. Di-override test.
 final openHomeProvider = Provider<void Function()>((ref) => openHome);

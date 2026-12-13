@@ -6,7 +6,7 @@ import '../../models/models.dart';
 import '../../services/live/live_relay.dart';
 import '../../services/storage/tournament_codec.dart';
 import '../schedule/tournament_controller.dart';
-import 'co_host_session.dart';
+import 'co_host_mode.dart';
 import 'handover.dart';
 import 'shared_sync.dart';
 

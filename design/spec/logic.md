@@ -3544,6 +3544,34 @@ Keputusan review CH-6 (tech-lead 2026-12-13):
 - **Serah**: batas 20 detik diukur dari jam (timer sejak `202`), bukan jumlah jeda; pelepasan oleh sync yang menyalip
   ambil serah tetap = berhasil (hitungan pelepasan), bukan `gone`.
 
+Keputusan review CH-13 (tech-lead 2026-12-13):
+- **GET yang memutuskan klaim tak pasti hanya final kalau serah sudah tidak tertunda.** Langkah 5 "jaringan/timeout" dan
+  boot langkah 6: `gen` sama dan `hostKey` = kunci `H` → selesai; `404`/`gen` beda → pulihkan; `hostKey` lain **dan**
+  amplop `handover` null → pulihkan; `hostKey` lain **dan** `handover` masih ada → **tetap tertunda** (coba lagi siklus
+  berikutnya). Kenapa: R17 yang lambat (lebih dari batas tunggu 10 detik) bisa sampai di relay *setelah* GET; relay
+  menerimanya selama `until` (jam relay) dan amplop menyembunyikan `handover` setelah `until`, jadi hanya GET tanpa
+  `handover` yang melihat hasil akhir (pola sama dengan GET terakhir host lama, langkah 2). Memulihkan lebih awal =
+  token `H` dibuang padahal relay menerimanya → host lama melepas, tidak ada host (jebakan 22.13 #35).
+- `coHostLinkProvider` **tidak** di-null setelah promosi (override nilai tetap, dipasang sekali di `main()`); peran host
+  dibaca dari `coHostPromotedProvider` (keputusan review CH-7). Konsekuensi: kode baru tidak boleh memakai
+  `coHostLinkProvider != null` sebagai "ini co-host"; pakai `capabilitiesProvider` (CH-9) atau `coHostPromotedProvider`.
+- `liveHostProvider` **tidak** di-invalidate: Riverpod 2 memakai ulang instance Notifier saat build ulang, jadi bendera
+  `_disposed` yang sudah true mematikan controller. Ia sudah mendengar `liveSessionProvider`, dan `becomeHost(session)`
+  mengisinya dengan sesi tanpa `claim` (yang juga tertulis ke Hive lewat store yang sudah dipromosikan); hasilnya sama.
+- **Klaim tertunda = baca saja** (A-4; keputusan dba 2026-12-13, menggantikan "salinan memori yang boleh diubah"): Hive
+  tidak disentuh, app membaca salinan memori pra-klaim, `claimPendingProvider` membuat semua mutator
+  `TournamentController` no-op, `ClaimPendingWatcher` mengulang GET tiap 10 detik + event `online`, lalu boot ulang
+  dengan `window.location.reload()` (bukan `location.replace(location.href)`: URL hash = navigasi fragmen, tidak memuat
+  ulang). Detail + kegagalan simpanan: `docs/data.md` → "Klaim tertunda". Kontrol tulis tidak tampil selama tertunda = CH-9.
+- `claimUndo` klaim sebelumnya masih ada (tak pasti) → klaim baru **tidak** menulis, R18 `invalid` (`claimUndo` tidak
+  boleh tertimpa).
+- Batas tunggu GET boot 5 detik (`lastFetchTimeout`); `persist()` juga dipanggil saat boot menyelesaikan klaim (= klaim
+  sah, sama dengan R17 `200`).
+- `412` diulang paling banyak 5 kali (relay juga menutupnya lewat `until`); habis → dipulihkan, tanpa R18.
+- R17 `401`/`403`/`410`/`400` → hanya dipulihkan; `revoked`/`dead` dari ambil berikutnya, `needPin` (layar PIN) pada aksi
+  atau R14 berikutnya (sama dengan aturan "bukan tepat di jam ke-24" 22.7a, diterima).
+- `navigator.storage.persist()` di `lib/features/live/persist_storage{,_stub,_web}.dart` (pola `open_home`).
+
 **Co-host lain dan penonton**: tidak ada perubahan selain `meta` naik dan satu entri hilang dari `cohosts`; tidak ada
 toast; `T`, PIN, sesi tab tetap (19.3a langkah 23). Penonton (R3, `since` = `rev`) tidak melihat apa pun.
 
@@ -3750,6 +3778,7 @@ dan `CoHostStore` di atas `TournamentStore.memory()` yang bisa diperiksa "tidak 
 | AC-CH27 | setelah 19O: container Rina dibuang, dibuat ulang dengan alamat biasa offline; lalu dengan link co-host lama | Beranda: turnamen terakhir (diakhiri) dari Hive Rina; link lama → boot host, tanpa layar PIN (U-CH25); Cabut semua offline → `takeover` |
 | AC-CH28 19P | Rina tidak mengambil (tab tertutup); Budi `active = true` (pelapor bendera); serah ke slot 1 | baris Budi mati "Ada turnamen aktif"; 20 dtk + GET terakhir → "Co-host 1 tidak terhubung", tidak ada yang berubah; varian: Budi membuat turnamen setelah dialog dibuka → klaim langkah 1 → R18 `active` → toast punya turnamen aktif, Hive Budi tidak tersentuh |
 | AC-CH28 putus | klaim sampai di relay, balasan ke Rina hilang dan host lama offline saat GET terakhir | Rina: `claim: true` → GET → host; Andi: "Tidak ada internet · belum diserahkan", lalu saat online `hostKey` beda → pelepasan + toast; tidak pernah dua `tokenHash` (relay) |
+| AC-CH28 R17 lambat | R17 Rina melewati batas tunggu 10 detik dan baru diterapkan FakeRelay **setelah** GET pertama `_resolveLater` (serah masih tertunda); varian: R17 tidak pernah sampai | GET pertama: `hostKey` lama + `handover` ada → tertunda, Hive tetap (`claim` + `claimUndo`); siklus berikutnya: `hostKey` = kunci `H` → host; varian: setelah `until` (`handover` null) → dipulihkan; tidak pernah keadaan "relay host = `H`, Hive Rina dipulihkan" |
 | AC-CH28 kedaluwarsa | Rina klaim setelah `until` | 410; snapshot Hive Rina dipulihkan; Andi tetap host |
 | AC-CH29 19P-tanpa / 19Q | mulai tanpa menunjuk (slot `null`) pada turnamen di slot terakhir; 19Q: host `offline` | 19P: R11, turnamen tetap di slot terakhir Andi mode sendiri, live tetap; 19Q: dialog lama, Hapus & mulai baru → `liveTrash` → R12 saat online, co-host `gone` |
 | AC-CH30 | token co-host R16; Budi R17 saat `handover {1}`; R17 tanpa `If-Match` / `rev` basi | 403; 410; 428 / 412 |
@@ -3852,3 +3881,5 @@ dan `CoHostStore` di atas `TournamentStore.memory()` yang bisa diperiksa "tidak 
     stream dibaca dengan batas. Jangan `await request.text()` di jalur publik.
 34. "Buka di browser" (22.8b): link `#/host/` hanya dibuat saat tombol diketuk, tidak pernah ditampilkan; browser luar
     membuktikan `hostKey` sebelum menulis; WebView asal tidak melepas.
+35. **Klaim tak pasti: `hostKey` lain belum tentu gagal** (keputusan review CH-13): selama amplop masih memuat `handover`,
+    R17 yang lambat masih bisa diterima relay. Pulihkan hanya kalau `handover` null, `404`, atau `gen` beda.

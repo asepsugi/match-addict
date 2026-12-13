@@ -7,7 +7,9 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'core/router/app_router.dart';
 import 'core/router/browser_back.dart';
 import 'core/theme/mabar_theme.dart';
+import 'features/live/co_host_mode.dart';
 import 'features/live/co_host_session.dart';
+import 'features/live/handover.dart';
 import 'features/live/live_host_controller.dart';
 import 'features/live/live_view_controller.dart';
 import 'features/live/shared_sync.dart';
@@ -50,17 +52,21 @@ Future<void> main() async {
 /// [CoHostStore] baca saja sebelum sync mulai: simpanan HP ini tidak dimuat sebagai turnamen/sesi live dan tidak ditulis.
 Future<List<Override>> _ownOverrides(({String code, String token})? coHostLink) async {
   final box = await _openBox();
-  final store = box == null ? TournamentStore.memory() : TournamentStore(box);
-  await _finishInterruptedClaim(store);
+  final boot = await _finishInterruptedClaim(box == null ? TournamentStore.memory() : TournamentStore(box));
+  final store = boot.store;
+  // Klaim tertunda: baca saja sampai GET memutuskan (`docs/data.md` → Klaim tertunda).
+  final pending = [if (boot.pending != null) pendingClaimStoreProvider.overrideWithValue(boot.pending)];
   if (coHostLink == null || hostsLive(store, coHostLink.code)) {
-    return [tournamentStoreProvider.overrideWithValue(store)];
+    return [tournamentStoreProvider.overrideWithValue(store), ...pending];
   }
-  return coHostModeOverrides(coHostLink, CoHostStore(box));
+  return [...coHostModeOverrides(coHostLink, CoHostStore(box)), ...pending];
 }
 
-/// Kait boot klaim serah (logic.md 22.8a langkah 6, CH-13): `claimUndo` ada → selesaikan dulu sebelum layar pertama,
-/// di alamat biasa maupun link co-host. Belum diisi.
-Future<void> _finishInterruptedClaim(TournamentStore store) async {}
+/// Kait boot klaim serah (logic.md 22.8a langkah 6): `claimUndo` ada → selesaikan dulu sebelum layar pertama, di alamat
+/// biasa maupun link co-host; `hostsLive` dicek sesudahnya. Klaim yang belum bisa diputuskan (tanpa internet) →
+/// salinan memori keadaan sebelum klaim (baca saja), Hive tidak disentuh; [ClaimPendingWatcher] mengulang GET.
+Future<({TournamentStore store, TournamentStore? pending})> _finishInterruptedClaim(TournamentStore store) =>
+    finishInterruptedClaim(store, LiveRelay());
 
 /// Box Hive untuk turnamen. Kalau gagal dibuka (disk penuh, browser mode
 /// private), app tetap jalan dengan penyimpanan memori (null) — lebih baik kehilangan
@@ -81,6 +87,8 @@ class MabarApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Live score host hidup sepanjang app: skor dari layar mana pun, dan resume dari Beranda, ikut terkirim.
     ref.listen(liveHostProvider, (_, __) {});
+    // Klaim serah tertunda saat boot: GET diulang sampai diputuskan, lalu boot ulang (diam kalau tidak tertunda).
+    ref.listen(claimPendingWatcherProvider, (_, __) {});
     if (ref.read(coHostLinkProvider) != null) {
       // Mode co-host: sesi + sync (satu-satunya pengambil) hidup sepanjang app.
       ref.listen(sharedSyncProvider, (_, __) {});

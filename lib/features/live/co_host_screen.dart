@@ -9,6 +9,7 @@ import '../../models/models.dart';
 import '../schedule/schedule_fixed_screen.dart';
 import '../schedule/schedule_mixed_screen.dart';
 import '../schedule/tournament_controller.dart';
+import 'co_host_mode.dart';
 import 'co_host_session.dart';
 import 'live_host_controller.dart';
 import 'live_screen.dart';

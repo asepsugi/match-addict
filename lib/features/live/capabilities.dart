@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../services/live/co_host.dart';
+import 'co_host_mode.dart';
 import 'co_host_session.dart';
 import 'live_view_controller.dart';
 import 'shared_sync.dart';
