@@ -13,6 +13,7 @@ import 'package:match_addict/features/live/co_host_session.dart';
 import 'package:match_addict/features/live/live_host_controller.dart';
 import 'package:match_addict/features/live/schedule_tag.dart';
 import 'package:match_addict/features/live/shared_sync.dart';
+import 'package:match_addict/features/schedule/schedule_fixed_screen.dart';
 import 'package:match_addict/features/schedule/schedule_mixed_screen.dart';
 import 'package:match_addict/features/schedule/tournament_controller.dart';
 import 'package:match_addict/models/models.dart';
@@ -21,6 +22,7 @@ import 'package:match_addict/services/live/live_relay.dart';
 import 'package:match_addict/services/storage/tournament_store.dart';
 
 import '../hifi_golden.dart';
+import 'group_playoff_fixture.dart';
 import 'schedule_fixture.dart';
 import 'screen_harness.dart';
 
@@ -260,6 +262,61 @@ void main() {
       await goldenRegion(tester, schedule(asCoHost(), active: ended), '24av', hifiRect('24av', 'menu'), act: openMenu);
       expect(find.text('Akhiri turnamen'), findsNothing);
       expect(find.text('Kelola court'), findsNothing);
+    });
+
+    Widget fixedSchedule(ActiveTournament active, DateTime at, List<Override> role) =>
+        _still(CoHostNoticeToast(child: ScheduleFixedScreen(config: active.config)), [
+          tournamentProvider.overrideWith(() => LoadedTournament(active)),
+          clockProvider.overrideWithValue(() => at),
+          ...role,
+        ]);
+
+    testWidgets('24w Group - Playoff: Live score, Format playoff, Keluar & mulai baru, Akhiri; tanpa Co-host', (
+      tester,
+    ) async {
+      await goldenRegion(
+        tester,
+        fixedSchedule(gp23b(), ggAt(180), asCoHost()),
+        '24w',
+        hifiRect('24w', 'menu'),
+        act: openMenu,
+      );
+      for (final item in ['Live score', 'Format playoff', 'Keluar & mulai baru', 'Akhiri turnamen']) {
+        expect(find.text(item), findsOneWidget, reason: item);
+      }
+      expect(find.text('Cara kerja Mixed'), findsNothing);
+    });
+
+    testWidgets('24w Fixed tanpa Group - Playoff: Live score, Keluar & mulai baru, Akhiri turnamen', (tester) async {
+      await pumpSchedule(tester, fixedSchedule(fixedRunning, fixedStart.add(const Duration(minutes: 45)), asCoHost()));
+      await openMenu(tester);
+      await tester.pumpAndSettle();
+      for (final item in ['Live score', 'Keluar & mulai baru', 'Akhiri turnamen']) {
+        expect(find.text(item), findsOneWidget, reason: item);
+      }
+      expect(find.text('Format playoff'), findsNothing);
+      expect(find.text('Co-host'), findsOneWidget, reason: 'hanya tag, bukan item menu');
+    });
+
+    testWidgets(
+      '24aq HP host diakhiri + 2 co-host: menu Live score, Cara kerja, Co-host 2/2; tanpa Kelola court/Akhiri',
+      (tester) async {
+        await goldenRegion(
+          tester,
+          schedule(asHost(slots: two), active: ended),
+          '24aq',
+          hifiRect('24aq', 'menu'),
+          act: openMenu,
+        );
+        expect(find.text('2/2'), findsOneWidget);
+        expect(find.text('Kelola court'), findsNothing);
+        expect(find.text('Akhiri turnamen'), findsNothing);
+      },
+    );
+
+    testWidgets('24af HP host mode sendiri lagi: app bar tanpa tag co-host (3.10)', (tester) async {
+      await goldenRegion(tester, schedule(asHost()), '24af', hifiRect('24af', 'appbar'));
+      expect(find.textContaining('co-host'), findsNothing);
     });
 
     testWidgets('HP host tidak punya "Keluar & mulai baru"', (tester) async {
