@@ -389,7 +389,7 @@ void main() {
         controller.generateNextRound();
       }
       scoreRound();
-      expect(controller.addPlayer('Oki', clubId: _matcha.id), isNull);
+      expect(errorOf(controller.addPlayer('Oki', clubId: _matcha.id)), isNull);
       final oki = read().config.players.last;
       expect((oki.name, oki.clubId), ('Oki', _matcha.id));
       _expectSaves(read());
@@ -433,7 +433,7 @@ void main() {
         expect(() => controller.addPlayer('Zaki'), throwsA(isA<AssertionError>()));
         expect(() => controller.addPlayer('Zaki', clubId: 'club-x'), throwsA(isA<AssertionError>()));
         expect(identical(read(), start), isTrue);
-        expect(controller.addPlayer('andi', clubId: _matcha.id), 'Andi sudah ada di PB Garuda');
+        expect(errorOf(controller.addPlayer('andi', clubId: _matcha.id)), 'Andi sudah ada di PB Garuda');
 
         // Kiki keluar → Matcha tinggal Indra dan Joko (15m).
         expect(wasSaved(controller.withdrawPlayer('m03')), isTrue);
@@ -441,13 +441,13 @@ void main() {
         expect(wasSaved(controller.withdrawPlayer('m01')), isFalse);
         expect(read().activePlayersOfClub(_matcha.id).length, 2);
         expect(read().canWithdraw('g01'), isTrue, reason: 'PB Garuda tetap bisa dikeluarkan');
-        expect(controller.addPlayer('kiki', clubId: _garuda.id), 'Kiki sudah ada — pakai "Kembalikan" di bawah');
+        expect(errorOf(controller.addPlayer('kiki', clubId: _garuda.id)), 'Kiki sudah ada — pakai "Kembalikan" di bawah');
 
-        expect(controller.reinstatePlayer('m03'), isNull);
+        expect(errorOf(controller.reinstatePlayer('m03')), isNull);
         expect(read().activePlayersOfClub(_matcha.id).map((p) => p.name), ['Indra', 'Joko', 'Kiki']);
         _expectSaves(read());
 
-        expect(controller.addPlayer('Zaki', clubId: _garuda.id), isNull);
+        expect(errorOf(controller.addPlayer('Zaki', clubId: _garuda.id)), isNull);
         expect(read().config.players.last.clubId, _garuda.id);
         expect(read().activePlayersOfClub(_garuda.id).length, 9);
         _expectSaves(read());
@@ -456,10 +456,10 @@ void main() {
 
     test('AC-B8 AC-S12 batas total: 32 aktif → tambah dan Kembalikan ditolak; minimal total 4 tetap berlaku', () {
       controller.startIfNeeded(_config(sizedClub('g', _garuda, 16), sizedClub('m', _matcha, 16)));
-      expect(controller.addPlayer('Zaki', clubId: _matcha.id), 'Maksimal 32 pemain aktif');
+      expect(errorOf(controller.addPlayer('Zaki', clubId: _matcha.id)), 'Maksimal 32 pemain aktif');
       expect(wasSaved(controller.withdrawPlayer('m01')), isTrue);
-      expect(controller.addPlayer('Zaki', clubId: _matcha.id), isNull);
-      expect(controller.reinstatePlayer('m01'), 'Maksimal 32 pemain aktif');
+      expect(errorOf(controller.addPlayer('Zaki', clubId: _matcha.id)), isNull);
+      expect(errorOf(controller.reinstatePlayer('m01')), 'Maksimal 32 pemain aktif');
       _expectSaves(read());
 
       container.dispose();

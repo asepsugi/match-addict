@@ -10,6 +10,9 @@ import '../../core/widgets/mabar_layers.dart';
 import '../../models/models.dart';
 import '../../services/schedule/endless_round_generator.dart';
 import '../../services/schedule/player_swap.dart';
+import '../../services/live/co_host.dart';
+import '../live/commit_feedback.dart';
+import '../live/co_host_sheet.dart';
 import '../live/live_score.dart';
 import '../live/live_view_controller.dart';
 import 'club_score_view.dart';
@@ -26,7 +29,7 @@ import 'widgets/resting_list.dart';
 import 'widgets/round_tabs.dart';
 import 'widgets/schedule_match_row.dart';
 
-enum _MenuAction { live, courts, guide, finish }
+enum _MenuAction { live, coHost, courts, guide, finish }
 
 /// Screen 06 · Jadwal Mixed — round dibuat satu per satu. Tab default = round terakhir; tombol bawah
 /// selalu untuk round berikutnya dan menulis alasannya kalau belum bisa. Di halaman penonton (12h) baca saja.
@@ -78,6 +81,7 @@ class _ScheduleMixedScreenState extends ConsumerState<ScheduleMixedScreen> {
       anchor,
       items: [
         liveScoreMenuItem(ref, _MenuAction.live),
+        ?coHostMenuItem(ref, _MenuAction.coHost),
         if (active.canManageCourts)
           const MabarMenuItem(icon: MabarIcons.squareSplitHorizontal, label: 'Kelola court', value: _MenuAction.courts),
         MabarMenuItem(
@@ -99,14 +103,21 @@ class _ScheduleMixedScreenState extends ConsumerState<ScheduleMixedScreen> {
     switch (picked) {
       case _MenuAction.live:
         await openLiveScore(context, ref);
+      case _MenuAction.coHost:
+        await showCoHostSheet(context);
       case _MenuAction.courts:
         await showManageCourtsSheet(context);
       case _MenuAction.guide:
         await _showGuide(active);
       case _MenuAction.finish:
         if (!await confirmFinishTournament(context, active)) return;
-        ref.read(tournamentProvider.notifier).finishNow();
-        if (mounted) context.push('/leaderboard');
+        final finished = await ref.read(tournamentProvider.notifier).finishNow();
+        if (!mounted) return;
+        if (finished is! CommitSaved) {
+          settleCommit(context, ref, finished);
+          return;
+        }
+        context.push('/leaderboard');
       case null:
     }
   }
@@ -133,7 +144,12 @@ class _ScheduleMixedScreenState extends ConsumerState<ScheduleMixedScreen> {
       destructive: true,
     );
     if (!ok) return;
-    ref.read(tournamentProvider.notifier).cancelLastRound();
+    final result = await ref.read(tournamentProvider.notifier).cancelLastRound();
+    if (!mounted) return;
+    if (result is! CommitSaved) {
+      settleCommit(context, ref, result);
+      return;
+    }
     setState(() => _selectedRound = null);
   }
 

@@ -7,7 +7,9 @@ import '../../../core/widgets/mabar_group.dart';
 import '../../../core/widgets/mabar_inputs.dart';
 import '../../../core/widgets/mabar_layers.dart';
 import '../../../models/models.dart';
+import '../../../services/live/co_host.dart';
 import '../../../services/schedule/config_summary.dart';
+import '../../live/commit_feedback.dart';
 import '../tournament_controller.dart';
 
 /// Menu ⋯ → "Format playoff" (23m → 23n): sheet Playoff dari Jadwal, satu baris per babak. Ketuk baris → sheet babak
@@ -73,9 +75,20 @@ class PlayoffFormatSheet extends ConsumerWidget {
 }
 
 /// Isi [showRoundFormatSheet]; publik untuk golden. Kontrol mati kalau terkunci, alasannya di subjudul.
-class RoundFormatSheet extends ConsumerWidget {
+class RoundFormatSheet extends ConsumerStatefulWidget {
   final KnockoutRound round;
   const RoundFormatSheet({super.key, required this.round});
+
+  @override
+  ConsumerState<RoundFormatSheet> createState() => _RoundFormatSheetState();
+}
+
+class _RoundFormatSheetState extends ConsumerState<RoundFormatSheet> with CommitWaiting {
+  KnockoutRound get round => widget.round;
+
+  /// Ubah format langsung berlaku (G16); di mode bersama menunggu relay (kontrol terkunci), bentrok → sheet menutup
+  /// + toast. Hasil `saved` tidak perlu apa-apa: state baru ikut dari provider.
+  void _apply(Future<CommitResult> commit) => settle(commit);
 
   static String _targetTitle(ScoringMethod method) => switch (method) {
     ScoringMethod.raceTo => 'Target game',
@@ -84,7 +97,7 @@ class RoundFormatSheet extends ConsumerWidget {
   };
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final active = ref.watch(tournamentProvider);
     final locks = ref.watch(playoffLocksProvider);
     final gk = active?.config.groupKnockout;
@@ -99,38 +112,45 @@ class RoundFormatSheet extends ConsumerWidget {
     final subtitle = formatLock != null
         ? 'Terkunci · $formatLock'
         : (thirdLock != null ? 'Ada / Tidak ada terkunci · $thirdLock' : null);
-    return MabarSheet(
-      title: round.label,
-      subtitle: subtitle,
-      child: MabarGroup(
-        color: MabarColors.paper,
-        children: [
-          if (isThird)
-            MabarRow.stack(
-              children: [
-                MabarSegmented<bool>(
-                  options: const [(true, 'Ada'), (false, 'Tidak ada')],
-                  selected: gk.thirdPlace,
-                  enabled: thirdLock == null,
-                  onChanged: controller.setThirdPlace,
+    // Selama menunggu relay kontrol tidak menerima ketukan dan sheet tidak bisa ditutup.
+    return PopScope(
+      canPop: !saving,
+      child: IgnorePointer(
+        ignoring: saving,
+        child: MabarSheet(
+          title: round.label,
+          subtitle: subtitle,
+          child: MabarGroup(
+            color: MabarColors.paper,
+            children: [
+              if (isThird)
+                MabarRow.stack(
+                  children: [
+                    MabarSegmented<bool>(
+                      options: const [(true, 'Ada'), (false, 'Tidak ada')],
+                      selected: gk.thirdPlace,
+                      enabled: thirdLock == null,
+                      onChanged: (v) => _apply(controller.setThirdPlace(v)),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          // Tidak ada menyembunyikan formatnya, bukan menghapusnya (19g).
-          if (!isThird || gk.thirdPlace) ...[
-            MabarRow.stack(
-              children: [
-                MabarSegmented<ScoringMethod>(
-                  options: [for (final m in ScoringMethodX.selectable) (m, m.label)],
-                  selected: method,
-                  enabled: formatLock == null,
-                  onChanged: (m) => controller.setPlayoffFormat(round, ScoreFormat(m, m.defaultTarget)),
+              // Tidak ada menyembunyikan formatnya, bukan menghapusnya (19g).
+              if (!isThird || gk.thirdPlace) ...[
+                MabarRow.stack(
+                  children: [
+                    MabarSegmented<ScoringMethod>(
+                      options: [for (final m in ScoringMethodX.selectable) (m, m.label)],
+                      selected: method,
+                      enabled: formatLock == null,
+                      onChanged: (m) => _apply(controller.setPlayoffFormat(round, ScoreFormat(m, m.defaultTarget))),
+                    ),
+                  ],
                 ),
+                MabarRow(title: _targetTitle(method), trailing: _stepper(controller, format, odd, formatLock != null)),
               ],
-            ),
-            MabarRow(title: _targetTitle(method), trailing: _stepper(controller, format, odd, formatLock != null)),
-          ],
-        ],
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -148,7 +168,7 @@ class RoundFormatSheet extends ConsumerWidget {
       step: odd ? 2 : 1,
       unit: method == ScoringMethod.americano ? null : method.unit,
       normalizeTyped: odd ? (n) => n.isEven ? n + 1 : n : null,
-      onChanged: (n) => controller.setPlayoffFormat(round, ScoreFormat(method, n)),
+      onChanged: (n) => _apply(controller.setPlayoffFormat(round, ScoreFormat(method, n))),
     );
     return locked ? IgnorePointer(child: stepper) : stepper;
   }

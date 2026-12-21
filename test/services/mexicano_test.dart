@@ -637,12 +637,12 @@ void main() {
       controller.generateNextRound();
       expect(read().canReinstate('Gita'), isFalse);
       final blocked = read();
-      expect(controller.reinstatePlayer('Gita'), isNull);
+      expect(errorOf(controller.reinstatePlayer('Gita')), isNull);
       expect(identical(read(), blocked), isTrue, reason: 'ditolak tanpa mengubah state');
       expect(read().withdrawnPlayerIds, {'Gita'});
       controller.cancelLastRound();
       expect(read().canReinstate('Gita'), isTrue);
-      expect(controller.reinstatePlayer('Gita'), isNull);
+      expect(errorOf(controller.reinstatePlayer('Gita')), isNull);
       expect(read().withdrawnPlayerIds, isEmpty);
       expect(read().latePlayerIds, isEmpty);
     });
@@ -650,7 +650,7 @@ void main() {
     test('AC-M16 Mexicano: tambah pemain tidak ada, Keluarkan mati saat aktif 4', () {
       start(['Andi', 'Budi', 'Citra', 'Dewi', 'Eko']);
       final before = read();
-      expect(controller.addPlayer('Fajar'), isNull);
+      expect(errorOf(controller.addPlayer('Fajar')), isNull);
       expect(identical(read(), before), isTrue);
       expect(wasSaved(controller.withdrawPlayer('Eko')), isTrue);
       expect(read().canWithdraw('Dewi'), isFalse);

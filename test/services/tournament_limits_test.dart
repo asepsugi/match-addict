@@ -14,6 +14,7 @@ import 'package:match_addict/services/storage/tournament_store.dart';
 
 import '../hifi/screens/schedule_fixture.dart';
 import 'sparing_score_fixture.dart';
+import 'commit_result_helper.dart';
 
 /// Batas ukuran turnamen (logic.md 22.5.4, SEC-3): tiap baris tabel tepat di batas `ok`, batas + 1 null, dan
 /// `canEncode` sama dengan `decode`.
@@ -292,7 +293,7 @@ void main() {
         ],
       );
       addTearDown(c64.dispose);
-      expect(c64.read(tournamentProvider.notifier).addPlayer('Baru'), isNull);
+      expect(errorOf(c64.read(tournamentProvider.notifier).addPlayer('Baru')), isNull);
       expect(c64.read(tournamentProvider)!.config.players.length, 64);
 
       final c63 = ProviderContainer(
@@ -303,7 +304,7 @@ void main() {
         ],
       );
       addTearDown(c63.dispose);
-      expect(c63.read(tournamentProvider.notifier).addPlayer('Baru'), isNull);
+      expect(errorOf(c63.read(tournamentProvider.notifier).addPlayer('Baru')), isNull);
       expect(c63.read(tournamentProvider)!.config.players.length, 64);
     });
   });
@@ -497,7 +498,7 @@ void main() {
 
     test('addPlayer nama 150 karakter tersimpan 100', () {
       final c = open(_build(players: 5));
-      expect(c.read(tournamentProvider.notifier).addPlayer('z' * 150), isNull);
+      expect(errorOf(c.read(tournamentProvider.notifier).addPlayer('z' * 150)), isNull);
       expect(c.read(tournamentProvider)!.config.players.last.name, 'z' * 100);
     });
 

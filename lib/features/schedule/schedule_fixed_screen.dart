@@ -8,6 +8,9 @@ import '../../core/theme/mabar_theme.dart';
 import '../../core/widgets/mabar_controls.dart';
 import '../../core/widgets/mabar_layers.dart';
 import '../../models/models.dart';
+import '../../services/live/co_host.dart';
+import '../live/commit_feedback.dart';
+import '../live/co_host_sheet.dart';
 import '../live/live_score.dart';
 import '../../services/schedule/knockout_bracket.dart';
 import '../../services/storage/tournament_limits.dart';
@@ -25,7 +28,7 @@ import 'widgets/resting_list.dart';
 import 'widgets/round_tabs.dart';
 import 'widgets/schedule_match_row.dart';
 
-enum _MenuAction { live, playoff, finish }
+enum _MenuAction { live, coHost, playoff, finish }
 
 /// Screen 05 · Jadwal Fixed — round-robin penuh sudah dibuat. Semua round bisa dibuka lewat tab, tapi
 /// round di depan round berjalan terkunci sampai semua skor round itu terisi. Setelah semua terisi, Tambah round
@@ -74,6 +77,7 @@ class _ScheduleFixedScreenState extends ConsumerState<ScheduleFixedScreen> {
       anchor,
       items: [
         liveScoreMenuItem(ref, _MenuAction.live),
+        ?coHostMenuItem(ref, _MenuAction.coHost),
         // 23m: ada di fase grup dan fase playoff selama belum diakhiri, bersama Akhiri turnamen.
         if (!finished && ref.read(tournamentProvider)?.config.isGroupKnockout == true)
           const MabarMenuItem(icon: MabarIcons.trophy, label: 'Format playoff', value: _MenuAction.playoff),
@@ -91,13 +95,20 @@ class _ScheduleFixedScreenState extends ConsumerState<ScheduleFixedScreen> {
     switch (picked) {
       case _MenuAction.live:
         await openLiveScore(context, ref);
+      case _MenuAction.coHost:
+        await showCoHostSheet(context);
       case _MenuAction.playoff:
         await showPlayoffSheet(context);
       case _MenuAction.finish:
         final active = ref.read(tournamentProvider);
         if (active == null || !await confirmFinishTournament(context, active)) return;
-        ref.read(tournamentProvider.notifier).finishNow();
-        if (mounted) context.push('/leaderboard');
+        final finished = await ref.read(tournamentProvider.notifier).finishNow();
+        if (!mounted) return;
+        if (finished is! CommitSaved) {
+          settleCommit(context, ref, finished);
+          return;
+        }
+        context.push('/leaderboard');
       case null:
     }
   }

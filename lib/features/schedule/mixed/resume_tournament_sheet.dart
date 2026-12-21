@@ -5,6 +5,8 @@ import '../../../core/theme/mabar_icons.dart';
 import '../../../core/widgets/mabar_controls.dart';
 import '../../../core/widgets/mabar_layers.dart';
 import '../../../models/models.dart';
+import '../../../core/widgets/mabar_ball.dart';
+import '../../live/commit_feedback.dart';
 import '../tournament_controller.dart';
 import '../widgets/extend_sheet_parts.dart';
 
@@ -36,7 +38,7 @@ class _ResumeTournament extends ConsumerStatefulWidget {
   ConsumerState<_ResumeTournament> createState() => _ResumeTournamentState();
 }
 
-class _ResumeTournamentState extends ConsumerState<_ResumeTournament> {
+class _ResumeTournamentState extends ConsumerState<_ResumeTournament> with CommitWaiting {
   /// Tambahan jam per court id.
   final Map<String, int> _extraHours = {};
 
@@ -44,9 +46,12 @@ class _ResumeTournamentState extends ConsumerState<_ResumeTournament> {
 
   Map<String, int> get _extraMinutes => {for (final e in _extraHours.entries) e.key: e.value * 60};
 
-  void _resume() {
-    ref.read(tournamentProvider.notifier).resume(_extraMinutes, from: widget.archived ? _source : null);
-    Navigator.pop(context, true);
+  Future<void> _resume() async {
+    final saved = await settle(
+      ref.read(tournamentProvider.notifier).resume(_extraMinutes, from: widget.archived ? _source : null),
+      closeValue: false,
+    );
+    if (saved && mounted) Navigator.pop(context, true);
   }
 
   @override
@@ -72,27 +77,33 @@ class _ResumeTournamentState extends ConsumerState<_ResumeTournament> {
     ].join(' · ');
     final unplayedNote = unplayed > 0 ? '$unplayed match yang belum dimainkan bisa diisi lagi' : null;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        CourtHoursGroup(
-          active: _source,
-          now: now,
-          extraHours: _extraHours,
-          onChanged: (id, h) => setState(() => _extraHours[id] = h),
-        ),
-        const SizedBox(height: 16),
-        if (ahead.matches > 0)
-          SheetEstimate(number: ahead.matches, label: 'match lagi', lines: [facts, ?unplayedNote])
-        else
-          SheetEstimateEmpty(unplayedNote ?? 'Tambah jam minimal satu court'),
-        const SizedBox(height: 16),
-        MabarButton(
-          label: _resuming(_source, widget.archived) ? 'Lanjutkan' : 'Tambah jam',
-          icon: _resuming(_source, widget.archived) ? MabarIcons.play : MabarIcons.clock,
-          onPressed: ahead.matches > 0 || unplayed > 0 ? _resume : null,
-        ),
-      ],
+    return PopScope(
+      canPop: !saving,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          CourtHoursGroup(
+            active: _source,
+            now: now,
+            extraHours: _extraHours,
+            onChanged: (id, h) => setState(() => _extraHours[id] = h),
+          ),
+          const SizedBox(height: 16),
+          if (ahead.matches > 0)
+            SheetEstimate(number: ahead.matches, label: 'match lagi', lines: [facts, ?unplayedNote])
+          else
+            SheetEstimateEmpty(unplayedNote ?? 'Tambah jam minimal satu court'),
+          const SizedBox(height: 16),
+          if (saving)
+            MabarButton(label: 'Menyimpan…', leading: const MabarSpinningBall(size: 20), onPressed: () {})
+          else
+            MabarButton(
+              label: _resuming(_source, widget.archived) ? 'Lanjutkan' : 'Tambah jam',
+              icon: _resuming(_source, widget.archived) ? MabarIcons.play : MabarIcons.clock,
+              onPressed: ahead.matches > 0 || unplayed > 0 ? _resume : null,
+            ),
+        ],
+      ),
     );
   }
 }

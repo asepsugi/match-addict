@@ -55,7 +55,7 @@ void main() {
     }
     final before = read();
 
-    expect(controller.addPlayer('  Zaki  '), isNull);
+    expect(errorOf(controller.addPlayer('  Zaki  ')), isNull);
 
     final after = read();
     expect(after.tournament.id, before.tournament.id);
@@ -147,7 +147,7 @@ void main() {
       _playRound(controller, read);
     }
 
-    expect(controller.reinstatePlayer('p0'), isNull);
+    expect(errorOf(controller.reinstatePlayer('p0')), isNull);
     expect(read().withdrawnPlayerIds, isNot(contains('p0')));
     expect(read().latePlayerIds, contains('p0'));
     _playRound(controller, read);
@@ -156,20 +156,20 @@ void main() {
 
   test('nama duplikat ditolak, termasuk milik pemain yang sudah keluar', () {
     controller.startIfNeeded(_mixedConfig(6));
-    expect(controller.addPlayer('pemain 1'), 'Pemain 1 sudah ada di daftar');
+    expect(errorOf(controller.addPlayer('pemain 1')), 'Pemain 1 sudah ada di daftar');
     controller.withdrawPlayer('p2');
-    expect(controller.addPlayer('Pemain 2'), contains('Kembalikan'));
-    expect(controller.addPlayer('   '), isNotNull);
+    expect(errorOf(controller.addPlayer('Pemain 2')), contains('Kembalikan'));
+    expect(errorOf(controller.addPlayer('   ')), isNotNull);
     expect(read().config.players, hasLength(6));
   });
 
   test('AC-B8 maksimal 32 pemain aktif, juga saat Kembalikan', () {
     controller.startIfNeeded(_mixedConfig(31));
-    expect(controller.addPlayer('Zaki'), isNull);
-    expect(controller.addPlayer('Yoga'), 'Maksimal 32 pemain aktif');
+    expect(errorOf(controller.addPlayer('Zaki')), isNull);
+    expect(errorOf(controller.addPlayer('Yoga')), 'Maksimal 32 pemain aktif');
     controller.withdrawPlayer('p0');
-    expect(controller.addPlayer('Yoga'), isNull);
-    expect(controller.reinstatePlayer('p0'), 'Maksimal 32 pemain aktif');
+    expect(errorOf(controller.addPlayer('Yoga')), isNull);
+    expect(errorOf(controller.reinstatePlayer('p0')), 'Maksimal 32 pemain aktif');
   });
 
   test('daftar keluar ikut tersimpan; payload lama (tanpa daftar, atau dengan kredit 2.6) tetap terbaca', () {

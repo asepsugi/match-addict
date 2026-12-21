@@ -29,6 +29,7 @@ dependencies:
   collection: ^1.19.0
 
   # Share
+  qr: 4.0.1
   share_plus: ^10.1.2
   screenshot: ^3.0.0
 

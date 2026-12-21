@@ -11,12 +11,17 @@ import '../../core/widgets/mabar_layers.dart';
 import '../../models/models.dart';
 import '../../services/ranking/club_score.dart';
 import '../../services/schedule/knockout_bracket.dart';
+import '../live/co_host_mode.dart';
+import '../live/handover.dart';
+import '../live/live_host_controller.dart';
+import '../live/shared_sync.dart';
 import '../schedule/mixed/resume_tournament_sheet.dart';
 import '../schedule/sparing_providers.dart';
 import '../schedule/tournament_controller.dart';
 import '../share/share_content.dart';
 import 'app_install.dart';
 import 'ios_install_sheet.dart';
+import 'start_new_dialog.dart';
 import 'widgets/court_banner.dart';
 import 'widgets/home_panel.dart';
 
@@ -86,17 +91,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// Slot turnamen aktif cuma satu, jadi memulai turnamen baru membuang yang sedang berjalan; dialog 01h
   /// menyebut turnamen mana yang akan hilang.
   Future<void> _start(SportType sport, ActiveTournament? active) async {
-    if (active != null) {
-      final replace = await showMabarConfirm(
+    // Turnamen di slot terakhir (diakhiri) dengan co-host yang slotnya masih terisi: dialog serah juga (19O, keputusan 177).
+    final stored = ref.read(tournamentProvider);
+    final target = active ?? ((stored?.tournament.isFinished ?? false) ? stored : null);
+    final rows = ref.read(handoverProvider.notifier).rows();
+    if (target != null && (active != null || rows != null)) {
+      final proceed = await showStartNewDialog(
         context,
-        title: 'Mulai turnamen baru?',
-        message:
-            'Turnamen yang berjalan akan dihapus:\n'
-            '${_label(active)}, ${KnockoutBracket.roundTitle(active, active.currentRound)}',
-        confirmLabel: 'Hapus & mulai baru',
-        destructive: true,
+        turnamen: active == null ? _label(target) : '${_label(target)}, ${KnockoutBracket.roundTitle(target, target.currentRound)}',
+        archived: active == null,
+        rows: rows,
       );
-      if (!replace) return;
+      if (!proceed) return;
+      // Tanpa host baru: co-host dicabut (no-op kalau sudah diserahkan atau turnamen berjalan, live-nya dihapus sendiri).
+      await ref.read(liveHostProvider.notifier).startWithoutHandover();
+      if (!mounted) return;
     }
     // Turnamen yang sudah diakhiri tidak dibuang: pindah ke turnamen terakhir, sama dengan "Selesai" di Bagikan.
     final controller = ref.read(tournamentProvider.notifier);
@@ -115,6 +124,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     // Turnamen yang belum ditutup, dibaca dari device saat app dibuka. Yang sudah diakhiri bukan turnamen berjalan
     // lagi: tampil sebagai turnamen terakhir, seperti sesudah "Selesai" di Bagikan.
     final stored = ref.watch(tournamentProvider);
+    // Toast global untuk aksi co-host yang selesai di belakang layar: serah (pelepasan) dan data tidak sah (24as). Home
+    // tetap terpasang di bawah layar lain, jadi toast muncul di mana pun host berada.
+    ref.listen(handedOverNoticeProvider, (_, notice) {
+      if (notice == null) return;
+      final slot = notice.slot;
+      showMabarToast(context, slot == null ? 'Diserahkan ke co-host' : 'Diserahkan ke Co-host $slot');
+    });
+    ref.listen(invalidDataNoticeProvider, (prev, next) {
+      if (next > (prev ?? 0)) showMabarToast(context, 'Co-host dicabut · perubahan tidak sah', icon: MabarIcons.info);
+    });
+    // Baris pasang disembunyikan selama browser ini memegang turnamen hasil serah (keputusan 177).
+    final promoted = ref.watch(coHostPromotedProvider);
     final ended = stored?.tournament.isFinished ?? false;
     final active = ended ? null : stored;
     // Turnamen terakhir; hanya Mixed yang bisa dilanjutkan, dan tidak tampil bersama turnamen berjalan.
@@ -179,7 +200,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               chevron: true,
               onTap: () => _resumeLast(last),
             ),
-          if (mode != AppInstallMode.none)
+          if (mode != AppInstallMode.none && !promoted)
             MabarRow(
               padded: true,
               leading: const MabarRowIcon(MabarIcons.deviceMobile),

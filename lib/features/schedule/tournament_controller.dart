@@ -207,45 +207,48 @@ class TournamentController extends Notifier<ActiveTournament?> {
   }
 
   /// Mode Mixed: tambah pemain di tengah turnamen, ikut mulai round berikutnya.
-  /// Mengembalikan pesan error untuk ditampilkan, atau null kalau berhasil.
+  /// `error` = pesan untuk ditampilkan (non-null ⇒ `result` = `invalid`); `result` = jawaban commit (22.4).
   /// Sparing: [clubId] wajib salah satu klub turnamen (AC-S12) — pemain tanpa klub membuat simpanan ditolak saat
   /// dibaca; nama dicek terhadap kedua klub. Di turnamen biasa [clubId] diabaikan.
-  String? addPlayer(String rawName, {String? clubId}) {
+  Future<({String? error, CommitResult result})> addPlayer(String rawName, {String? clubId}) {
     final current = state;
-    if (current == null || current.config.mode != PartnerMode.mixed) return null;
+    if (current == null || current.config.mode != PartnerMode.mixed) return _rejected(null);
     final sparing = current.config.isSparing;
     // Layar mematikan Tambah sampai klub dipilih; return tetap ada sebagai pengaman di rilis.
     final validClub = !sparing || current.config.clubById(clubId) != null;
     assert(validClub, 'Pemain baru turnamen sparing wajib salah satu klub turnamen (AC-S12, S1).');
-    if (!validClub) return 'Pilih klub';
+    if (!validClub) return _rejected('Pilih klub');
 
     // Tombol Tambah mati di batas ini (A-7); penjaga ini hanya pengaman, tanpa teks baru.
-    if (current.config.players.length >= TournamentLimits.maxPlayersToAdd) return null;
+    if (current.config.players.length >= TournamentLimits.maxPlayersToAdd) return _rejected(null);
     final name = PlayerNameParser.parse(rawName).names.firstOrNull;
-    if (name == null) return 'Nama tidak boleh kosong';
+    if (name == null) return _rejected('Nama tidak boleh kosong');
     final taken = current.config.players.where((p) => p.name.toLowerCase() == name.toLowerCase());
     if (taken.isNotEmpty) {
       // Nama yang tertulis di daftar, bukan ketikan host ("andi p" → "Andi P sudah ada").
       final existing = taken.first;
       // Sparing menyebut klubnya ("Andi sudah ada di PB Garuda", 15l); turnamen biasa tanpa klub.
       final where = current.config.clubOfPlayer(existing.id)?.name ?? 'daftar';
-      return current.withdrawnPlayerIds.contains(existing.id)
-          ? '${existing.name} sudah ada — pakai "Kembalikan" di bawah'
-          : '${existing.name} sudah ada di $where';
+      return _rejected(
+        current.withdrawnPlayerIds.contains(existing.id)
+            ? '${existing.name} sudah ada — pakai "Kembalikan" di bawah'
+            : '${existing.name} sudah ada di $where',
+      );
     }
     const limit = TournamentConfig.maxPlayers;
-    if (current.activePlayers.length >= limit) return 'Maksimal $limit pemain aktif';
+    if (current.activePlayers.length >= limit) return _rejected('Maksimal $limit pemain aktif');
 
     final player = Player(id: const Uuid().v4(), name: name, clubId: sparing ? clubId : null);
-    _commit(
-      current.copyWith(
-        tournament: current.tournament.copyWith(
-          config: current.config.copyWith(players: [...current.config.players, player]),
+    return _committed(
+      _commit(
+        current.copyWith(
+          tournament: current.tournament.copyWith(
+            config: current.config.copyWith(players: [...current.config.players, player]),
+          ),
         ),
+        const CommitAction.other(),
       ),
-      const CommitAction.other(),
     );
-    return null;
   }
 
   /// Mode Mixed: pemain keluar (cedera, pulang duluan). Berlaku mulai round
@@ -262,18 +265,22 @@ class TournamentController extends Notifier<ActiveTournament?> {
   /// Kebalikan [withdrawPlayer]; kalau tertinggal, dia menyusul seperti pemain baru
   /// (`EndlessRoundGenerator.priorityOrder`). Sparing: kembali ke klubnya sendiri, karena `clubId` tidak pernah
   /// berubah (K8) — tidak ada yang perlu diubah di sini.
-  String? reinstatePlayer(String playerId) {
+  Future<({String? error, CommitResult result})> reinstatePlayer(String playerId) {
     final current = state;
     // Mexicano: hanya pemain yang tidak absen di round mana pun ([ActiveTournament.canReinstate]); state tidak berubah.
-    if (current == null || !current.canReinstate(playerId)) return null;
+    if (current == null || !current.canReinstate(playerId)) return _rejected(null);
     // Sparing: dia kembali ke klubnya sendiri; tanpa klub yang dikenal simpanannya akan ditolak saat dibaca.
     final validClub = !current.config.isSparing || current.config.clubOfPlayer(playerId) != null;
     assert(validClub, 'Pemain sparing yang dikembalikan wajib punya klub turnamen (K8, S1).');
-    if (!validClub) return null;
+    if (!validClub) return _rejected(null);
     const limit = TournamentConfig.maxPlayers;
-    if (current.activePlayers.length >= limit) return 'Maksimal $limit pemain aktif';
-    _commit(current.copyWith(withdrawn: {...current.withdrawnPlayerIds}..remove(playerId)), const CommitAction.other());
-    return null;
+    if (current.activePlayers.length >= limit) return _rejected('Maksimal $limit pemain aktif');
+    return _committed(
+      _commit(
+        current.copyWith(withdrawn: {...current.withdrawnPlayerIds}..remove(playerId)),
+        const CommitAction.other(),
+      ),
+    );
   }
 
   /// Mixed: tambah court di tengah turnamen (Kelola court, 08e–08g). Booking-nya mulai sekarang; court langsung
@@ -392,14 +399,24 @@ class TournamentController extends Notifier<ActiveTournament?> {
     final from = base ?? state!;
     // Pengambilan berkala bisa sudah mengadopsi skor HP lain selama Input Skor terbuka: tanpa cek ini tulisan dengan
     // `rev` terbaru menimpanya diam-diam (19B, jebakan 22.13 #6).
-    if (action case ScoreCommit(:final matchId, :final openedAs)
-        when !matchUnchanged(openedAs, from.matchById(matchId))) {
+    if (action case ScoreCommit(
+      :final matchId,
+      :final openedAs,
+    ) when !matchUnchanged(openedAs, from.matchById(matchId))) {
       return SynchronousFuture(CommitResult.stale(ConflictOutcome.after(action, from, from)));
     }
     return ref.read(sharedSyncProvider.notifier).commit(base: from, next: next, action: action);
   }
 
   static Future<CommitResult> _invalid() => SynchronousFuture(CommitResult.invalid);
+
+  /// Jawaban `addPlayer`/`reinstatePlayer` yang ditolak validasi (22.4 "Keputusan review CH-4"); tetap sinkron.
+  static Future<({String? error, CommitResult result})> _rejected(String? error) =>
+      SynchronousFuture((error: error, result: CommitResult.invalid));
+
+  /// Membungkus jawaban commit untuk `addPlayer`/`reinstatePlayer`; sinkron kalau [commit] sinkron.
+  static Future<({String? error, CommitResult result})> _committed(Future<CommitResult> commit) =>
+      commit.then((r) => (error: null, result: r));
 
   /// [openedAs] = match saat Input Skor / sheet WO dibuka (22.4); kosong = match di `state` sekarang.
   Future<CommitResult> submitScore(String matchId, List<SetScore> sets, {MatchGame? openedAs}) =>

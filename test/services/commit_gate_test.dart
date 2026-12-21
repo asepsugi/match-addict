@@ -126,11 +126,11 @@ void main() {
 
       // addPlayer/reinstatePlayer tetap `String?` (pesan validasi untuk sheet); state tetap berubah sinkron.
       final beforeAdd = read();
-      expect(ctl().addPlayer('Zaki'), isNull);
+      expect(errorOf(ctl().addPlayer('Zaki')), isNull);
       expect(read()!.config.players.length, beforeAdd!.config.players.length + 1);
       expectSaved(() => ctl().withdrawPlayer('p0'), 'withdrawPlayer');
       final beforeReinstate = read();
-      expect(ctl().reinstatePlayer('p0'), isNull);
+      expect(errorOf(ctl().reinstatePlayer('p0')), isNull);
       expect(identical(read(), beforeReinstate), isFalse);
 
       expectSaved(() => ctl().addCourt(name: 'Court 3', colorIndex: 2, bookingMinutes: 60), 'addCourt');

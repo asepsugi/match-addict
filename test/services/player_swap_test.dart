@@ -183,7 +183,7 @@ void main() {
         swapMatch(1, 2, ('Eko', 'Fajar'), ('Gita', 'Hadi')),
       ], config: swapConfig(names: swapNames.take(9).toList()));
       final c = load(base);
-      expect(c.addPlayer('Joko'), isNull);
+      expect(errorOf(c.addPlayer('Joko')), isNull);
       final joko = read().config.players.last.id;
       expect(read().latePlayerIds, {joko});
       expect(wasSaved(c.swapPlayer(matchId: 'm-r1-2', outId: 'Hadi', inId: joko)), isTrue);
@@ -211,7 +211,7 @@ void main() {
         withdrawn: {'Hadi'},
       );
       final c = load(base);
-      expect(c.reinstatePlayer('Hadi'), isNull);
+      expect(errorOf(c.reinstatePlayer('Hadi')), isNull);
       final before = read();
       expect(before.latePlayerIds, {'Hadi'}, reason: 'absen di R2 saja');
       expect(wasSaved(c.swapPlayer(matchId: 'm-r2-1', outId: 'Andi', inId: 'Hadi')), isTrue);
@@ -497,7 +497,7 @@ void main() {
       expect(names(EndlessRoundGenerator.restingAfterLastRound(after, now).priority), isEmpty);
       expect(EndlessRoundGenerator.restingAfterLastRound(after, now).later, isEmpty);
       expect(after.latePlayerIds, isEmpty);
-      expect(c.reinstatePlayer('Hadi'), isNull);
+      expect(errorOf(c.reinstatePlayer('Hadi')), isNull);
       expect(read().latePlayerIds, isEmpty);
       final list = EndlessRoundGenerator.restingAfterLastRound(read(), now);
       expect(nameSet([...list.priority, ...list.later]), {'Hadi'});

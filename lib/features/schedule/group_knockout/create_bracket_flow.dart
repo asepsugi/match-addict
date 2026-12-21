@@ -8,6 +8,7 @@ import '../../../core/widgets/mabar_layers.dart';
 import '../../../models/models.dart';
 import '../../../services/live/co_host.dart';
 import '../../../services/ranking/group_knockout_ranking.dart';
+import '../../live/commit_feedback.dart';
 import '../widgets/schedule_match_row.dart';
 import '../tournament_controller.dart';
 import 'gk_labels.dart';
@@ -45,7 +46,14 @@ Future<bool> startCreateBracket(BuildContext context, WidgetRef ref) async {
     if (seeding == null) return false;
     final ok = await showBuildBracketDialog(context, active, seeding);
     if (!context.mounted) return false;
-    if (ok) return await ref.read(tournamentProvider.notifier).createBracket(picks, wildcards) is CommitSaved;
+    if (ok) {
+      final result = await ref.read(tournamentProvider.notifier).createBracket(picks, wildcards);
+      if (!context.mounted) return false;
+      if (result is CommitSaved) return true;
+      // Bentrok / tanpa internet / dicabut: toast, pilihan slot tidak disimpan (AC-G7), alur selesai.
+      settleCommit(context, ref, result);
+      return false;
+    }
     if (!hasSheet) return false;
   }
 }

@@ -10,6 +10,7 @@ import '../schedule/schedule_fixed_screen.dart';
 import '../schedule/schedule_mixed_screen.dart';
 import '../schedule/tournament_controller.dart';
 import 'co_host_mode.dart';
+import 'co_host_pin_screen.dart';
 import 'co_host_session.dart';
 import 'live_host_controller.dart';
 import 'live_screen.dart';
@@ -40,7 +41,7 @@ class CoHostScreen extends ConsumerWidget {
         retrying: session.busy,
         onRetry: () => unawaited(ref.read(coHostSessionProvider.notifier).retry()),
       ),
-      CoHostPhase.pin => const _PinPending(),
+      CoHostPhase.pin => const CoHostPinScreen(),
       CoHostPhase.joined => switch (status) {
         SyncStatus.gone => const LiveMessage('Live tidak ditemukan'),
         SyncStatus.unreadable when active == null => const LiveMessage('Live tidak bisa dibuka'),
@@ -52,14 +53,6 @@ class CoHostScreen extends ConsumerWidget {
       },
     };
   }
-}
-
-/// Tempat layar PIN (CH-14, frame 24ak–24ao) yang memanggil `CoHostSession.submitPin`; sampai itu ada, halaman kosong.
-class _PinPending extends StatelessWidget {
-  const _PinPending();
-
-  @override
-  Widget build(BuildContext context) => const Scaffold(backgroundColor: MabarColors.paper);
 }
 
 /// U-CH25: rute awal Jadwal (turnamen live di slot aktif) atau Beranda (slot terakhir), tanpa layar PIN.

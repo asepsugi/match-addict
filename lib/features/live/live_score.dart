@@ -15,8 +15,24 @@ import '../../core/widgets/mabar_layers.dart';
 import '../../models/models.dart';
 import '../../services/live/live_relay.dart';
 import '../schedule/tournament_controller.dart';
+import '../../services/live/co_host.dart';
+import 'capabilities.dart';
+import 'co_host_mode.dart';
 import 'live_host_controller.dart';
 import 'live_view_controller.dart';
+import 'shared_sync.dart';
+
+/// Data sheet Live score: HP host dari [LiveHost]; HP co-host dari link co-host (24r), jam = pengambilan terakhir yang
+/// berhasil (co-host tidak menyimpan amplop terakhir).
+typedef LiveScoreInfo = ({String code, DateTime? sentAt, bool waiting});
+
+final liveScoreInfoProvider = Provider<LiveScoreInfo?>((ref) {
+  final live = ref.watch(liveHostProvider);
+  if (live != null) return (code: live.code, sentAt: live.sentAt, waiting: live.waiting);
+  final link = ref.watch(coHostLinkProvider);
+  if (link == null || ref.watch(coHostPromotedProvider)) return null;
+  return (code: link.code, sentAt: ref.watch(sharedSyncViewProvider.select((v) => v?.lastOk)), waiting: false);
+});
 
 /// Item "Live score" menu ⋯ Jadwal (12a, 12f): titik bola kalau live menyala.
 MabarMenuItem<T> liveScoreMenuItem<T>(WidgetRef ref, T value) => MabarMenuItem(
@@ -28,6 +44,13 @@ MabarMenuItem<T> liveScoreMenuItem<T>(WidgetRef ref, T value) => MabarMenuItem(
 
 /// Dari menu ⋯: belum live → dialog mulai (12b), gagal → toast (12g, 12s); sudah live → langsung sheet (12c).
 Future<void> openLiveScore(BuildContext context, WidgetRef ref) async {
+  // HP co-host tidak memulai live (hanya melihat dan membagikan link penonton, 24r).
+  if (ref.read(liveHostProvider) == null && !ref.read(capabilitiesProvider).can(CoHostAction.invite)) {
+    if (ref.read(liveScoreInfoProvider) != null) {
+      await showMabarSheetRoute<void>(context, builder: (_) => const LiveScoreSheet());
+    }
+    return;
+  }
   if (ref.read(liveHostProvider) == null) {
     final ok = await showMabarConfirm(
       context,
@@ -58,19 +81,23 @@ class LiveScoreSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final live = ref.watch(liveHostProvider);
+    final live = ref.watch(liveScoreInfoProvider);
     if (live == null) return const SizedBox.shrink();
+    // Hentikan hanya di HP host (keputusan 169, 24r).
+    final canStop = ref.watch(capabilitiesProvider).can(CoHostAction.stopLive);
     final sent = live.sentAt == null ? null : clockText(live.sentAt!);
     return MabarSheet(
       title: 'Live score',
       subtitle: live.waiting
           ? ['Menunggu internet', if (sent != null) 'terakhir terkirim $sent'].join(' · ')
           : 'Terkirim ${sent ?? ''}'.trim(),
-      action: MabarTextButton(label: 'Hentikan', tone: MabarTextTone.danger, onPressed: () => _stop(context, ref)),
+      action: canStop
+          ? MabarTextButton(label: 'Hentikan', tone: MabarTextTone.danger, onPressed: () => _stop(context, ref))
+          : null,
       footer: MabarButton(
         label: 'Bagikan link',
         icon: MabarIcons.shareNetwork,
-        onPressed: () => _share(context, ref, live),
+        onPressed: () => _share(context, ref, LiveRelay.link(live.code)),
       ),
       child: MabarGroup(
         children: [
@@ -92,7 +119,10 @@ class LiveScoreSheet extends ConsumerWidget {
     final ok = await showMabarConfirm(
       context,
       title: 'Hentikan live score?',
-      message: 'Link tidak bisa dibuka lagi.',
+      // 24n: dengan co-host kalimat kedua (U-CH11); tanpa co-host persis 12e.
+      message: ref.read(liveSessionProvider)?.coHosts.isNotEmpty ?? false
+          ? 'Link tidak bisa dibuka lagi. Co-host ikut dicabut.'
+          : 'Link tidak bisa dibuka lagi.',
       confirmLabel: 'Hentikan',
       destructive: true,
     );
@@ -109,14 +139,14 @@ class LiveScoreSheet extends ConsumerWidget {
     }
   }
 
-  Future<void> _share(BuildContext context, WidgetRef ref, LiveHost live) async {
+  Future<void> _share(BuildContext context, WidgetRef ref, String link) async {
     final config = ref.read(tournamentProvider)?.config;
     final text = 'Live score ${config?.name ?? config?.sport.label ?? ''}'.trim();
     try {
-      await Share.share('$text\n${live.link}');
+      await Share.share('$text\n$link');
     } catch (_) {
       // Share sheet tidak tersedia (browser lama): link disalin, seperti Bagikan poster.
-      await Clipboard.setData(ClipboardData(text: live.link));
+      await Clipboard.setData(ClipboardData(text: link));
       if (context.mounted) showMabarToast(context, 'Link disalin', bottom: _toastBottom(context));
     }
   }

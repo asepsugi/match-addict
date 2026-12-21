@@ -66,3 +66,38 @@ class _BallPainter extends CustomPainter {
   @override
   bool shouldRepaint(_BallPainter oldDelegate) => false;
 }
+
+/// Bola brand berputar (tombol "Menyimpan…", 24s); diam kalau animasi dimatikan. Sama dengan bola 12o/12r di Live.
+class MabarSpinningBall extends StatefulWidget {
+  final double size;
+  const MabarSpinningBall({super.key, required this.size});
+
+  @override
+  State<MabarSpinningBall> createState() => _MabarSpinningBallState();
+}
+
+class _MabarSpinningBallState extends State<MabarSpinningBall> with SingleTickerProviderStateMixin {
+  late final _spin = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _spin.stop();
+    } else if (!_spin.isAnimating) {
+      _spin.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _spin.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RotationTransition(
+    turns: _spin,
+    child: MabarBall(size: widget.size),
+  );
+}

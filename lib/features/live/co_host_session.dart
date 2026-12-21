@@ -85,6 +85,9 @@ class CoHostSessionState {
   /// Nama turnamen untuk layar PIN.
   final String? tournamentName;
 
+  /// Label format ("Americano 21") untuk subjudul layar PIN (24ak).
+  final String? tournamentFormat;
+
   /// Sisa kesempatan PIN dari relay setelah PIN salah; null = belum pernah salah di tab ini.
   final int? pinLeft;
 
@@ -92,7 +95,14 @@ class CoHostSessionState {
   final bool busy;
   final CoHostNotice? notice;
 
-  const CoHostSessionState(this.phase, {this.tournamentName, this.pinLeft, this.busy = false, this.notice});
+  const CoHostSessionState(
+    this.phase, {
+    this.tournamentName,
+    this.tournamentFormat,
+    this.pinLeft,
+    this.busy = false,
+    this.notice,
+  });
 }
 
 /// Alur masuk, PIN, hello, dan Keluar co-host di satu tempat (22.7a); layar hanya memanggilnya (jebakan 22.13 #2).
@@ -188,7 +198,8 @@ class CoHostSession extends Notifier<CoHostSessionState> {
       final own = env.cohosts.where((c) => c.id == link.token.substring(0, 4)).firstOrNull;
       if (own == null) return _join(null, notice: CoHostNotice.revoked);
       if (own.dead) return _join(null, notice: CoHostNotice.dead);
-      _set(CoHostSessionState(CoHostPhase.pin, tournamentName: TournamentCodec.decode(env.payload)?.config.name));
+      final config = TournamentCodec.decode(env.payload)?.config;
+      _set(CoHostSessionState(CoHostPhase.pin, tournamentName: config?.name, tournamentFormat: config?.format.label));
     } on LiveRelayException catch (e) {
       if (!_disposed) e.status == 502 ? _set(const CoHostSessionState(CoHostPhase.unreadable)) : _offline();
     } catch (_) {
@@ -222,7 +233,13 @@ class CoHostSession extends Notifier<CoHostSessionState> {
     final link = _link;
     final before = state;
     _set(
-      CoHostSessionState(CoHostPhase.pin, tournamentName: before.tournamentName, pinLeft: before.pinLeft, busy: true),
+      CoHostSessionState(
+        CoHostPhase.pin,
+        tournamentName: before.tournamentName,
+        tournamentFormat: before.tournamentFormat,
+        pinLeft: before.pinLeft,
+        busy: true,
+      ),
     );
     try {
       final r = await _relay
@@ -235,7 +252,14 @@ class CoHostSession extends Notifier<CoHostSessionState> {
           _join(value.session);
           return PinResult.ok;
         case LiveRefused(reason: LiveRefusal.wrongPin, :final left):
-          _set(CoHostSessionState(CoHostPhase.pin, tournamentName: before.tournamentName, pinLeft: left));
+          _set(
+            CoHostSessionState(
+              CoHostPhase.pin,
+              tournamentName: before.tournamentName,
+              tournamentFormat: before.tournamentFormat,
+              pinLeft: left,
+            ),
+          );
           return PinResult.wrong;
         case LiveRefused(reason: LiveRefusal.dead):
           _join(null, notice: CoHostNotice.dead);
@@ -270,6 +294,7 @@ class CoHostSession extends Notifier<CoHostSessionState> {
       CoHostSessionState(
         CoHostPhase.pin,
         tournamentName: ref.read(tournamentProvider)?.config.name ?? state.tournamentName,
+        tournamentFormat: ref.read(tournamentProvider)?.config.format.label ?? state.tournamentFormat,
       ),
     );
   }

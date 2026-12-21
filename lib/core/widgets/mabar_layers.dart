@@ -109,7 +109,13 @@ class MabarSheet extends StatelessWidget {
                   ),
                 ),
                 // `margin: -10px -10px 0 0`: tombol 44 pt menjorok ke atas dan ke kanan, sejajar dengan judul.
-                if (action != null) Transform.translate(offset: const Offset(10, -10), child: action),
+                // Tinggi layout 34, bukan 44: margin-top -10 mengurangi tinggi baris judul (sheet tanpa subjudul).
+                if (action != null)
+                  Align(
+                    alignment: Alignment.topRight,
+                    heightFactor: (MabarSize.iconButton - 10) / MabarSize.iconButton,
+                    child: Transform.translate(offset: const Offset(10, -10), child: action),
+                  ),
               ],
             ),
             const SizedBox(height: 16),
@@ -212,6 +218,9 @@ class MabarOption extends StatelessWidget {
   /// `.opt .slot` — slot yang didapat pilihan ini ("A2"), bola di kanan baris terpilih (sheet Buat bagan, 20j).
   final String? slot;
 
+  /// Tinggi minimum baris: 60 di sheet, 52 di dialog (`.dialog .opt`).
+  final double minHeight;
+
   const MabarOption({
     super.key,
     required this.label,
@@ -220,6 +229,7 @@ class MabarOption extends StatelessWidget {
     this.onTap,
     this.enabled = true,
     this.slot,
+    this.minHeight = 60,
   });
 
   static const _radioOff = Color(0xFFB9C4CE);
@@ -238,7 +248,7 @@ class MabarOption extends StatelessWidget {
         child: InkWell(
           onTap: enabled ? onTap : null,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 60),
+            constraints: BoxConstraints(minHeight: minHeight),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(
@@ -327,6 +337,9 @@ class MabarConfirmDialog extends StatelessWidget {
   final VoidCallback onCancel;
   final VoidCallback onConfirm;
 
+  /// Aksi sedang berjalan: kedua tombol mati (dialog undang / cabut co-host menunggu relay).
+  final bool busy;
+
   const MabarConfirmDialog({
     super.key,
     required this.title,
@@ -335,6 +348,7 @@ class MabarConfirmDialog extends StatelessWidget {
     required this.destructive,
     required this.onCancel,
     required this.onConfirm,
+    this.busy = false,
   });
 
   @override
@@ -370,7 +384,7 @@ class MabarConfirmDialog extends StatelessWidget {
                 MabarTextButton(
                   label: 'Batal',
                   tone: MabarTextTone.neutral,
-                  onPressed: onCancel,
+                  onPressed: busy ? null : onCancel,
                 ),
                 const SizedBox(width: 4),
                 MabarTextButton(
@@ -378,7 +392,7 @@ class MabarConfirmDialog extends StatelessWidget {
                   tone: destructive
                       ? MabarTextTone.danger
                       : MabarTextTone.court,
-                  onPressed: onConfirm,
+                  onPressed: busy ? null : onConfirm,
                 ),
               ],
             ),
@@ -401,6 +415,9 @@ class MabarMenuItem<T> {
   /// Titik bola di ujung kanan: fitur item ini sedang menyala (Live score, 12f).
   final bool live;
 
+  /// `.mmeta` — angka kecil di ujung kanan ("1/2" di item Co-host, 24h).
+  final String? meta;
+
   const MabarMenuItem({
     required this.icon,
     required this.label,
@@ -409,6 +426,7 @@ class MabarMenuItem<T> {
     this.enabled = true,
     this.dividerBefore = false,
     this.live = false,
+    this.meta,
   });
 }
 
@@ -529,6 +547,16 @@ class MabarMenu<T> extends StatelessWidget {
                   maxLines: 1,
                 ),
               ),
+              if (item.meta != null)
+                Text(
+                  item.meta!,
+                  style: MabarType.body.copyWith(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: MabarColors.ink3,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
               if (item.live) const LiveDot(),
             ],
           ),
