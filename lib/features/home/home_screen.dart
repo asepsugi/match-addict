@@ -148,6 +148,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ? ClubResult.of(last)
         : null;
     final installMode = ref.watch(appInstallModeProvider);
+    // Klaim serah tertunda = baca saja (22.8a langkah 6): Mulai turnamen, Lanjutkan, dan turnamen terakhir disembunyikan.
+    final readOnly = ref.watch(claimPendingProvider);
 
     final banner = CourtBanner(
       // Turnamen berjalan: banner mengikuti turnamen itu, bukan pilihan di panel.
@@ -178,7 +180,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               matches: '${active.playedMatchCount} dari ${active.matches.length} match',
               // Config dioper apa adanya supaya `startIfNeeded` mengenalinya sebagai turnamen yang sama
               // (perbandingannya `identical`) dan tidak menimpa state.
-              onContinue: () => context.push('/schedule', extra: active.config),
+              onContinue: readOnly ? null : () => context.push('/schedule', extra: active.config),
             ),
     );
 
@@ -187,9 +189,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       builder: (context, mode, _) => HomePanel(
         sport: sport,
         onSport: (s) => setState(() => _picked = s),
-        onStart: () => _start(sport, active),
+        onStart: readOnly ? null : () => _start(sport, active),
         rows: [
-          if (active == null && last != null && last.config.mode.isEndless)
+          if (!readOnly && active == null && last != null && last.config.mode.isEndless)
             MabarRow(
               padded: true,
               leading: const MabarRowIcon(MabarIcons.clockCounterClockwise),

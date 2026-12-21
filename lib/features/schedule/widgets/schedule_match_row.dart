@@ -10,10 +10,14 @@ import '../../../services/schedule/knockout_bracket.dart';
 /// Subjudul app bar Jadwal: "Tennis · Race to 6", atau "… · diakhiri". Waktu tidak di sini: court bisa mulai di
 /// jam berbeda, jadi sisa booking ditulis di strip court masing-masing ([ScheduleMatchRow]). [named] = halaman
 /// penonton: nama turnamen menggantikan olahraga kalau ada, seperti Beranda (12h).
-String scheduleSubtitle(ActiveTournament active, {bool named = false}) {
+///
+/// [withSport] false = tanpa olahraga: HP host bertag co-host dan diakhiri, tombol kembali + tag + ⋯ tidak menyisakan
+/// tempat untuk "Padel · Americano 21 · diakhiri" (24aq, keputusan 177).
+String scheduleSubtitle(ActiveTournament active, {bool named = false, bool withSport = true}) {
   final config = active.config;
   final lead = named ? config.name ?? config.sport.label : config.sport.label;
-  return '$lead · ${config.format.label}${active.tournament.isFinished ? ' · diakhiri' : ''}';
+  final head = withSport ? '$lead · ' : '';
+  return '$head${config.format.label}${active.tournament.isFinished ? ' · diakhiri' : ''}';
 }
 
 /// Nama lengkap pasangan (baris match, Istirahat Fixed "Andi P · Budi S"). Bukan nama depan: dua pemain bernama depan

@@ -11,7 +11,8 @@ import '../../../models/models.dart';
 class HomePanel extends StatelessWidget {
   final SportType sport;
   final ValueChanged<SportType> onSport;
-  final VoidCallback onStart;
+  /// Null = tombol mulai disembunyikan (klaim serah tertunda = baca saja, CH-9).
+  final VoidCallback? onStart;
   final List<Widget> rows;
 
   const HomePanel({super.key, required this.sport, required this.onSport, required this.onStart, this.rows = const []});
@@ -43,8 +44,11 @@ class HomePanel extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          MabarButton(label: 'Mulai turnamen ${sport.label}', onPressed: onStart),
-          if (rows.isNotEmpty) ...[const SizedBox(height: 12), MabarGroup(color: MabarColors.paper, children: rows)],
+          if (onStart != null) MabarButton(label: 'Mulai turnamen ${sport.label}', onPressed: onStart),
+          if (rows.isNotEmpty) ...[
+            if (onStart != null) const SizedBox(height: 12),
+            MabarGroup(color: MabarColors.paper, children: rows),
+          ],
         ],
       ),
     );

@@ -9,12 +9,14 @@ import '../../core/widgets/mabar_controls.dart';
 import '../../core/widgets/mabar_layers.dart';
 import '../../models/models.dart';
 import '../../services/live/co_host.dart';
+import '../live/capabilities.dart';
 import '../live/commit_feedback.dart';
+import '../live/schedule_tag.dart';
 import '../live/co_host_sheet.dart';
 import '../live/live_score.dart';
 import '../../services/schedule/knockout_bracket.dart';
 import '../../services/storage/tournament_limits.dart';
-import '../live/live_view_controller.dart';
+import '../live/shared_sync.dart';
 import 'club_score_view.dart';
 import 'fixed/add_rounds_sheet.dart';
 import 'group_knockout/bagan_view.dart';
@@ -28,7 +30,7 @@ import 'widgets/resting_list.dart';
 import 'widgets/round_tabs.dart';
 import 'widgets/schedule_match_row.dart';
 
-enum _MenuAction { live, coHost, playoff, finish }
+enum _MenuAction { live, coHost, playoff, leave, finish }
 
 /// Screen 05 · Jadwal Fixed — round-robin penuh sudah dibuat. Semua round bisa dibuka lewat tab, tapi
 /// round di depan round berjalan terkunci sampai semua skor round itu terisi. Setelah semua terisi, Tambah round
@@ -52,7 +54,8 @@ class _ScheduleFixedScreenState extends ConsumerState<ScheduleFixedScreen> {
     super.initState();
     // Provider tidak boleh diubah selama widget sedang dibangun, jadi turnamen dimulai sesudah frame ini.
     Future.microtask(() {
-      if (mounted && ref.read(liveCodeProvider) == null) {
+      // Hanya HP host yang menyiapkan turnamen; penonton dan co-host membaca yang sudah ada.
+      if (mounted && ref.read(capabilitiesProvider).role == AppRole.host) {
         ref.read(tournamentProvider.notifier).startIfNeeded(widget.config);
       }
     });
@@ -73,6 +76,7 @@ class _ScheduleFixedScreenState extends ConsumerState<ScheduleFixedScreen> {
   }
 
   Future<void> _openMenu(BuildContext anchor, bool finished) async {
+    final coHost = ref.read(capabilitiesProvider).role == AppRole.coHost;
     final picked = await showMabarMenu<_MenuAction>(
       anchor,
       items: [
@@ -81,13 +85,21 @@ class _ScheduleFixedScreenState extends ConsumerState<ScheduleFixedScreen> {
         // 23m: ada di fase grup dan fase playoff selama belum diakhiri, bersama Akhiri turnamen.
         if (!finished && ref.read(tournamentProvider)?.config.isGroupKnockout == true)
           const MabarMenuItem(icon: MabarIcons.trophy, label: 'Format playoff', value: _MenuAction.playoff),
-        if (!finished)
+        // HP co-host (24q, 24w, 24av): memutus HP itu saja; Akhiri langsung di bawahnya tanpa garis.
+        if (coHost)
           const MabarMenuItem(
+            icon: MabarIcons.house,
+            label: 'Keluar & mulai baru',
+            value: _MenuAction.leave,
+            dividerBefore: true,
+          ),
+        if (!finished)
+          MabarMenuItem(
             icon: MabarIcons.flag,
             label: 'Akhiri turnamen',
             value: _MenuAction.finish,
             danger: true,
-            dividerBefore: true,
+            dividerBefore: !coHost,
           ),
       ],
     );
@@ -99,6 +111,8 @@ class _ScheduleFixedScreenState extends ConsumerState<ScheduleFixedScreen> {
         await showCoHostSheet(context);
       case _MenuAction.playoff:
         await showPlayoffSheet(context);
+      case _MenuAction.leave:
+        await confirmLeaveCoHost(context);
       case _MenuAction.finish:
         final active = ref.read(tournamentProvider);
         if (active == null || !await confirmFinishTournament(context, active)) return;
@@ -134,7 +148,12 @@ class _ScheduleFixedScreenState extends ConsumerState<ScheduleFixedScreen> {
     final active = ref.watch(tournamentProvider);
     if (active == null) return const Scaffold(backgroundColor: MabarColors.paper);
 
-    final watching = ref.watch(liveCodeProvider) != null;
+    final caps = ref.watch(capabilitiesProvider);
+    final watching = caps.readOnly;
+    final isHost = caps.role == AppRole.host;
+    final versionMismatch = ref.watch(sharedSyncViewProvider.select((v) => v?.status)) == SyncStatus.versionMismatch;
+    // HP host bertag co-host dan diakhiri: subjudul tanpa olahraga (24aq).
+    final hostTagged = isHost && ref.watch(coHostCountProvider) > 0;
     final now = ref.read(clockProvider)();
     final finished = active.tournament.isFinished;
     final current = active.currentRound;
@@ -162,7 +181,7 @@ class _ScheduleFixedScreenState extends ConsumerState<ScheduleFixedScreen> {
     Widget faded(double opacity, Widget child) => locked ? Opacity(opacity: opacity, child: child) : child;
 
     return ScheduleBackToHome(
-      enabled: !watching,
+      enabled: isHost,
       child: Scaffold(
         backgroundColor: MabarColors.paper,
         body: Column(
@@ -173,10 +192,11 @@ class _ScheduleFixedScreenState extends ConsumerState<ScheduleFixedScreen> {
                   ? 'Round $selected'
                   : (onBagan ? 'Bagan' : KnockoutBracket.roundTitle(active, selected)),
               subtitle: !gk
-                  ? scheduleSubtitle(active, named: watching)
+                  ? scheduleSubtitle(active, named: watching && !versionMismatch, withSport: !(hostTagged && finished))
                   : (onBagan ? gkBaganSubtitle(active) : gkRoundSubtitle(active, selected)),
-              onBack: watching ? null : () => context.go('/'),
+              onBack: isHost ? () => context.go('/') : null,
               actions: [
+                ScheduleTag(hideLive: active.isFinal(now)),
                 if (!watching)
                   Builder(
                     builder: (anchor) => MabarIconButton(
@@ -185,9 +205,7 @@ class _ScheduleFixedScreenState extends ConsumerState<ScheduleFixedScreen> {
                       // Setelah diakhiri menunya tinggal Live score (12f).
                       onPressed: () => _openMenu(anchor, finished),
                     ),
-                  )
-                else if (!active.isFinal(now))
-                  const LiveTag(),
+                  ),
               ],
             ),
             RoundTabs(

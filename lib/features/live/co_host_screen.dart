@@ -14,6 +14,7 @@ import 'co_host_pin_screen.dart';
 import 'co_host_session.dart';
 import 'live_host_controller.dart';
 import 'live_screen.dart';
+import 'schedule_tag.dart';
 import 'shared_sync.dart';
 
 /// Halaman co-host `#/co/KODE-T` (22.7) = [LiveScreen] + status co-host: memuat (12o), tidak ditemukan (12n), tidak bisa
@@ -46,10 +47,11 @@ class CoHostScreen extends ConsumerWidget {
         SyncStatus.gone => const LiveMessage('Live tidak ditemukan'),
         SyncStatus.unreadable when active == null => const LiveMessage('Live tidak bisa dibuka'),
         _ when active == null => const LiveLoading(),
-        _ =>
-          active.config.mode == PartnerMode.fixed
+        _ => CoHostNoticeToast(
+          child: active.config.mode == PartnerMode.fixed
               ? ScheduleFixedScreen(config: active.config)
               : ScheduleMixedScreen(config: active.config),
+        ),
       },
     };
   }

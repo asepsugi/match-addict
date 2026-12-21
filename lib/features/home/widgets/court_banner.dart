@@ -39,7 +39,8 @@ class CourtBannerLive {
 
   /// "6 dari 8 match".
   final String matches;
-  final VoidCallback onContinue;
+  /// Null = tombol Lanjutkan disembunyikan (klaim serah tertunda = baca saja, CH-9).
+  final VoidCallback? onContinue;
 
   /// Kalau ada, menggantikan [subtitle] (sparing tanpa nama, 14x).
   final CourtBannerClubs? clubs;
@@ -54,7 +55,7 @@ class CourtBannerLive {
     required this.title,
     required this.progress,
     required this.matches,
-    required this.onContinue,
+    this.onContinue,
   });
 }
 
@@ -267,15 +268,17 @@ class _LiveBlock extends StatelessWidget {
           Row(
             children: [
               Expanded(child: Text(live.matches, style: text)),
-              const SizedBox(width: 12),
-              // `.liveblock .btn` 46 pt, lebih rendah dari tombol biasa supaya muat di zona belakang lapangan.
-              MabarButton(
-                label: 'Lanjutkan',
-                variant: MabarButtonVariant.ball,
-                expand: false,
-                height: 46,
-                onPressed: live.onContinue,
-              ),
+              if (live.onContinue != null) ...[
+                const SizedBox(width: 12),
+                // `.liveblock .btn` 46 pt, lebih rendah dari tombol biasa supaya muat di zona belakang lapangan.
+                MabarButton(
+                  label: 'Lanjutkan',
+                  variant: MabarButtonVariant.ball,
+                  expand: false,
+                  height: 46,
+                  onPressed: live.onContinue,
+                ),
+              ],
             ],
           ),
         ],

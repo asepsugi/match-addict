@@ -39,7 +39,7 @@ MabarMenuItem<T> liveScoreMenuItem<T>(WidgetRef ref, T value) => MabarMenuItem(
   icon: MabarIcons.broadcast,
   label: 'Live score',
   value: value,
-  live: ref.read(liveHostProvider) != null,
+  live: ref.read(liveScoreInfoProvider) != null,
 );
 
 /// Dari menu ⋯: belum live → dialog mulai (12b), gagal → toast (12g, 12s); sudah live → langsung sheet (12c).
@@ -166,16 +166,24 @@ class LiveTag extends ConsumerWidget {
     final lastOk = ref.watch(liveViewProvider.select((v) => v?.lastOk));
     // "Offline · 19.48": jam cek terakhir yang berhasil, supaya penonton tahu seberapa basi datanya.
     final text = offline ? (lastOk == null ? 'Offline' : 'Offline · ${clockText(lastOk)}') : 'Live';
-    return Semantics(
-      liveRegion: true,
-      label: text,
-      excludeSemantics: true,
-      child: _tag(offline, text),
-    );
+    return Semantics(liveRegion: true, label: text, excludeSemantics: true, child: _tag(offline, text));
   }
 
-  Widget _tag(bool offline, String text) {
-    return Padding(
+  Widget _tag(bool offline, String text) => LiveTagChip(text: text, offline: offline);
+}
+
+/// `.livetag` (30 pt): titik bola + teks. Dipakai tag "Live" penonton dan tag Co-host (24g, 24p, 24ac, 24ai); [onTap]
+/// membuka sheet Co-host dan memberi area ketuk 48 pt tanpa mengubah tinggi tampilannya.
+class LiveTagChip extends StatelessWidget {
+  final String text;
+  final bool offline;
+  final VoidCallback? onTap;
+
+  const LiveTagChip({super.key, required this.text, this.offline = false, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final chip = Padding(
       padding: const EdgeInsets.only(right: 4),
       child: Container(
         height: 30,
@@ -186,16 +194,31 @@ class LiveTag extends ConsumerWidget {
           children: [
             LiveDot(off: offline),
             const SizedBox(width: 6),
-            Text(
-              text,
-              style: MabarType.body.copyWith(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: offline ? MabarColors.ink3 : MabarColors.ink,
+            Flexible(
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: MabarType.body.copyWith(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: offline ? MabarColors.ink3 : MabarColors.ink,
+                ),
               ),
             ),
           ],
         ),
+      ),
+    );
+    if (onTap == null) return chip;
+    return Semantics(
+      button: true,
+      label: text,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(padding: const EdgeInsets.symmetric(vertical: 9), child: chip),
       ),
     );
   }

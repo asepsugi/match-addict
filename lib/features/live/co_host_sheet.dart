@@ -15,6 +15,7 @@ import '../../models/models.dart';
 import '../../services/live/co_host.dart';
 import '../schedule/tournament_controller.dart';
 import 'capabilities.dart';
+import 'co_host_session.dart';
 import 'live_host_controller.dart';
 import 'shared_sync.dart';
 
@@ -113,6 +114,23 @@ Future<T?> _showBusyConfirm<T>(
   builder: (_) =>
       _BusyConfirm<T>(title: title, message: message, confirmLabel: confirmLabel, destructive: destructive, run: run),
 );
+
+/// Keluar & mulai baru di HP co-host (24at, 24au): dialog tetap terbuka selama relay belum menjawab. Berhasil → sesi
+/// melepas slot dan membuka Beranda sendiri; tanpa internet → toast, tetap co-host. "Keluar" biru: turnamen host tidak
+/// berubah.
+Future<void> confirmLeaveCoHost(BuildContext context) async {
+  final container = ProviderScope.containerOf(context, listen: false);
+  final result = await _showBusyConfirm<LeaveResult>(
+    context,
+    title: 'Keluar dari turnamen ini?',
+    message: 'Turnamen host tidak berubah.',
+    confirmLabel: 'Keluar',
+    run: () => container.read(coHostSessionProvider.notifier).leave(),
+  );
+  if (result == LeaveResult.offline && context.mounted) {
+    showMabarToast(context, 'Tidak ada internet · belum keluar', icon: MabarIcons.wifiSlash);
+  }
+}
 
 /// Dialog Undang (24b live belum menyala, 24c sudah) → sheet undangan (24f); gagal → toast 24d/24e, tidak ada yang
 /// berubah. Dialog menunggu hasil relay dan tidak bisa ditutup selama itu.
