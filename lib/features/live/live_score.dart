@@ -104,10 +104,10 @@ class LiveScoreSheet extends ConsumerWidget {
           MabarRow(
             padded: true,
             leading: const MabarRowIcon(MabarIcons.link),
-            // `.url` — tanpa skema, pindah baris sesudah "match-addict/" (<wbr> di frame) supaya kodenya tidak terpotong.
+            // `.url` — jarak baris 22,4 (strut 16 × 1,4 baris anonim di frame, bukan 1,35 × 15) — tanpa skema, pindah baris sesudah "match-addict/" (<wbr> di frame) supaya kodenya tidak terpotong.
             titleWidget: Text(
               '${LiveRelay.viewerBase.replaceFirst('https://', '')}\n#/live/${live.code}',
-              style: MabarType.body.copyWith(fontSize: 15, fontWeight: FontWeight.w600, height: 1.35),
+              style: MabarType.body.copyWith(fontSize: 15, fontWeight: FontWeight.w600, height: 22.4 / 15),
             ),
           ),
         ],

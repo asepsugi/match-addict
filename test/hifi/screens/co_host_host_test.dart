@@ -26,7 +26,6 @@ import 'package:match_addict/services/live/live_relay.dart';
 import 'package:match_addict/services/storage/tournament_store.dart';
 
 import '../hifi_golden.dart';
-import 'live_fixture.dart';
 import 'schedule_fixture.dart';
 import 'screen_harness.dart';
 
@@ -37,7 +36,6 @@ class _FakeLiveHost extends LiveHostController {
   final LiveHost? live;
   CoHostInviteResult? invite;
   CoHostRevokeStatus revokeOne;
-  CoHostRevokeStatus revokeAll;
   final revoked = <int>[];
   var offlineRevokes = 0;
   var invites = 0;
@@ -46,7 +44,6 @@ class _FakeLiveHost extends LiveHostController {
     this.live, {
     this.invite,
     this.revokeOne = CoHostRevokeStatus.done,
-    this.revokeAll = CoHostRevokeStatus.done,
   });
 
   @override
@@ -65,7 +62,7 @@ class _FakeLiveHost extends LiveHostController {
   }
 
   @override
-  Future<CoHostRevokeStatus> revokeAllCoHosts() async => revokeAll;
+  Future<CoHostRevokeStatus> revokeAllCoHosts() async => CoHostRevokeStatus.done;
 
   @override
   void revokeAllOffline() => offlineRevokes++;
@@ -270,7 +267,7 @@ void main() {
     code: 'K7M2QX',
     invite: const CoHostInvite(slot: 1, token: '4HTW9R', pin: '4831'),
   );
-  Widget inviteScreen() => schedule(fake: _FakeLiveHost(null, invite: invited), slots: one);
+  Widget inviteScreen() => schedule(fake: _FakeLiveHost(null, invite: invited));
 
   Future<void> openInvite(WidgetTester tester) async {
     await tapUndang(tester);

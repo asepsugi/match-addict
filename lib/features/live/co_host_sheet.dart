@@ -194,7 +194,7 @@ class CoHostInviteSheet extends StatelessWidget {
                 // `.url`: tanpa skema, pindah baris sebelum "#/co/" (<wbr> di frame).
                 titleWidget: Text(
                   link.replaceFirst('https://', '').replaceFirst('#', '\n#'),
-                  style: MabarType.body.copyWith(fontSize: 15, fontWeight: FontWeight.w600, height: 1.35),
+                  style: MabarType.body.copyWith(fontSize: 15, fontWeight: FontWeight.w600, height: 22.4 / 15),
                 ),
               ),
             ],
