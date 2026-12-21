@@ -369,7 +369,7 @@ class HandoverController extends Notifier<int?> {
     _releases++;
     await ref.read(tournamentProvider.notifier).release(s.tournamentId);
     if (_disposed) return;
-    ref.read(handedOverNoticeProvider.notifier).state = HandedOverNotice(handedSlot);
+    ref.read(handedOverNoticeProvider.notifier).state = HandedOverNotice(handedSlot ?? state);
   }
 
   /// Live hilang: sesi null seperti 3.10 (turnamen lokal tidak disentuh, bukan pelepasan).

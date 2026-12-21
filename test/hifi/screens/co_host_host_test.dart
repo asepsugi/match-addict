@@ -100,6 +100,14 @@ class _FakeHandover extends HandoverController {
   }
 }
 
+class _Session extends LiveSessionController {
+  final LiveSession? initial;
+  _Session(this.initial);
+
+  @override
+  LiveSession? build() => initial;
+}
+
 /// [hifiScreen] dengan animasi dimatikan (bola "Menyerahkan…" tidak berputar, `pumpAndSettle` selesai).
 Widget _still(Widget home, List<Override> overrides) => ProviderScope(
   overrides: [hifiTotalPoint, ...overrides],
@@ -569,6 +577,35 @@ void main() {
   testWidgets('24aw dialog serah: tanpa pilihan, dua baris', (tester) async {
     await precacheHifiAssets(tester, [SportType.tennis.assetPath, SportType.padel.assetPath]);
     await golden(tester, home(active: named, rows: rows), '24aw', hifiRect('24aw', 'dialog'), act: startNew);
+  });
+
+  testWidgets('24aw serah ditawarkan dari slot terakhir setelah close() (22.8a), live masih milik turnamen itu', (
+    tester,
+  ) async {
+    await precacheHifiAssets(tester, [SportType.tennis.assetPath, SportType.padel.assetPath]);
+    final ended = mixedTournament(
+      [mixedR1, mixedR2, mixedR3Done, mixedR4],
+      name: 'Mabar Jumat PB Garuda',
+      finished: true,
+    );
+    await tester.pumpWidget(
+      _still(const HomeScreen(), [
+        tournamentStoreProvider.overrideWithValue(TournamentStore.memory()),
+        // Slot aktif kosong: `close()` sudah memindahkan turnamen ke "terakhir"; live-nya masih punya co-host.
+        lastFinishedProvider.overrideWith((ref) => ended),
+        liveSessionProvider.overrideWith(
+          () => _Session(LiveSession(tournamentId: ended.tournament.id, code: 'K7M2QX', token: 'a' * 64)),
+        ),
+        appInstallModeProvider.overrideWithValue(ValueNotifier(AppInstallMode.none) as ValueListenable<AppInstallMode>),
+        handoverProvider.overrideWith(() => _FakeHandover(rows)),
+      ]),
+    );
+    await tester.pumpAndSettle();
+    await startNew(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('Serahkan ke'), findsOneWidget);
+    expect(find.text('Co-host 1'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
   });
 
   testWidgets('24ax Co-host 1 terpilih, Co-host 2 mati; ketuk lagi = lepas pilihan', (tester) async {

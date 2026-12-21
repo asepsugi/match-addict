@@ -91,14 +91,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// Slot turnamen aktif cuma satu, jadi memulai turnamen baru membuang yang sedang berjalan; dialog 01h
   /// menyebut turnamen mana yang akan hilang.
   Future<void> _start(SportType sport, ActiveTournament? active) async {
-    // Turnamen di slot terakhir (diakhiri) dengan co-host yang slotnya masih terisi: dialog serah juga (19O, keputusan 177).
-    final stored = ref.read(tournamentProvider);
-    final target = active ?? ((stored?.tournament.isFinished ?? false) ? stored : null);
+    // Turnamen yang sudah diakhiri dengan co-host yang slotnya masih terisi: dialog serah juga (19O, keputusan 177,
+    // 22.8a "juga dari slot terakhir"). Turnamennya bisa di slot aktif atau sudah pindah ke terakhir (`close()`, 22.4a):
+    // yang dicari yang id-nya = `LiveSession.tournamentId`.
     final rows = ref.read(handoverProvider.notifier).rows();
+    final target = active ?? (rows == null ? null : _handoverTarget());
     if (target != null && (active != null || rows != null)) {
       final proceed = await showStartNewDialog(
         context,
-        turnamen: active == null ? _label(target) : '${_label(target)}, ${KnockoutBracket.roundTitle(target, target.currentRound)}',
+        turnamen: active == null
+            ? _label(target)
+            : '${_label(target)}, ${KnockoutBracket.roundTitle(target, target.currentRound)}',
         archived: active == null,
         rows: rows,
       );
@@ -111,6 +114,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final controller = ref.read(tournamentProvider.notifier);
     if (ref.read(tournamentProvider)?.tournament.isFinished ?? false) await controller.close();
     if (mounted) context.push('/setup-peserta', extra: sport);
+  }
+
+  ActiveTournament? _handoverTarget() {
+    final id = ref.read(liveSessionProvider)?.tournamentId;
+    for (final t in [ref.read(tournamentProvider), ref.read(lastFinishedProvider)]) {
+      if (t != null && t.tournament.isFinished && t.tournament.id == id) return t;
+    }
+    return null;
   }
 
   Future<void> _resumeLast(ActiveTournament last) async {
@@ -127,9 +138,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     // Toast global untuk aksi co-host yang selesai di belakang layar: serah (pelepasan) dan data tidak sah (24as). Home
     // tetap terpasang di bawah layar lain, jadi toast muncul di mana pun host berada.
     ref.listen(handedOverNoticeProvider, (_, notice) {
-      if (notice == null) return;
-      final slot = notice.slot;
-      showMabarToast(context, slot == null ? 'Diserahkan ke co-host' : 'Diserahkan ke Co-host $slot');
+      // Slot dari amplop `handed`, atau dari serah yang sedang berjalan di HP ini: teks selalu menyebut nomornya.
+      final slot = notice?.slot;
+      if (slot != null) showMabarToast(context, 'Diserahkan ke Co-host $slot');
     });
     ref.listen(invalidDataNoticeProvider, (prev, next) {
       if (next > (prev ?? 0)) showMabarToast(context, 'Co-host dicabut · perubahan tidak sah', icon: MabarIcons.info);
