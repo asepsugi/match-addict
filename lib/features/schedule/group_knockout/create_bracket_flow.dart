@@ -44,11 +44,14 @@ Future<bool> startCreateBracket(BuildContext context, WidgetRef ref) async {
     final active = ref.read(tournamentProvider)!;
     final seeding = GroupKnockoutRanking.bracketSeeding(active, picks, wildcards);
     if (seeding == null) return false;
-    final ok = await showBuildBracketDialog(context, active, seeding);
+    final result = await showBuildBracketDialog(
+      context,
+      active,
+      seeding,
+      () => ref.read(tournamentProvider.notifier).createBracket(picks, wildcards),
+    );
     if (!context.mounted) return false;
-    if (ok) {
-      final result = await ref.read(tournamentProvider.notifier).createBracket(picks, wildcards);
-      if (!context.mounted) return false;
+    if (result != null) {
       if (result is CommitSaved) return true;
       // Bentrok / tanpa internet / dicabut: toast, pilihan slot tidak disimpan (AC-G7), alur selesai.
       settleCommit(context, ref, result);
@@ -60,19 +63,22 @@ Future<bool> startCreateBracket(BuildContext context, WidgetRef ref) async {
 
 String _pairName(ActiveTournament a, Pair p) => pairNames(a, p).join(' · ');
 
-/// Dialog 20g/20k/20o/23d/23g: match babak pertama bagan dan akibatnya.
-Future<bool> showBuildBracketDialog(BuildContext context, ActiveTournament active, Seeding seeding) async {
+/// Dialog 20g/20k/20o/23d/23g: match babak pertama bagan dan akibatnya. Tetap terbuka "Menyimpan…" sampai [create]
+/// dijawab (AC-CH14a); null = Batal.
+Future<CommitResult?> showBuildBracketDialog(
+  BuildContext context,
+  ActiveTournament active,
+  Seeding seeding,
+  Future<CommitResult> Function() create,
+) {
   final rows = gkBracketPreview(active, seeding, nameOf: (p) => _pairName(active, p));
-  final result = await showDialog<bool>(
-    context: context,
-    useSafeArea: false,
-    builder: (context) => BuildBracketDialog(
-      rows: rows,
-      onCancel: () => Navigator.pop(context, false),
-      onConfirm: () => Navigator.pop(context, true),
-    ),
+  return showBusyDialog<CommitResult>(
+    context,
+    barrierDismissible: true,
+    run: create,
+    builder: (busy, cancel, confirm) =>
+        BuildBracketDialog(rows: rows, busy: busy, onCancel: cancel, onConfirm: confirm),
   );
-  return result ?? false;
 }
 
 /// `.dialog` dengan `.bracket` — isi [showBuildBracketDialog]; publik untuk golden.
@@ -81,7 +87,16 @@ class BuildBracketDialog extends StatelessWidget {
   final VoidCallback onCancel;
   final VoidCallback onConfirm;
 
-  const BuildBracketDialog({super.key, required this.rows, required this.onCancel, required this.onConfirm});
+  /// Menunggu relay: kedua tombol mati, tombol konfirmasi "Menyimpan…".
+  final bool busy;
+
+  const BuildBracketDialog({
+    super.key,
+    required this.rows,
+    required this.onCancel,
+    required this.onConfirm,
+    this.busy = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -145,9 +160,9 @@ class BuildBracketDialog extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                MabarTextButton(label: 'Batal', tone: MabarTextTone.neutral, onPressed: onCancel),
+                MabarTextButton(label: 'Batal', tone: MabarTextTone.neutral, onPressed: busy ? null : onCancel),
                 const SizedBox(width: 4),
-                MabarTextButton(label: 'Buat bagan', onPressed: onConfirm),
+                MabarTextButton(label: busy ? 'Menyimpan…' : 'Buat bagan', onPressed: busy ? null : onConfirm),
               ],
             ),
           ],

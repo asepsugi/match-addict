@@ -3,17 +3,24 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme/mabar_icons.dart';
 import '../../core/widgets/mabar_controls.dart';
-import '../../core/widgets/mabar_layers.dart';
 import '../../models/models.dart';
+import '../../services/live/co_host.dart';
 import '../../services/schedule/finish_notice.dart';
+import '../live/commit_feedback.dart';
 
 /// Dialog 06e "Akhiri turnamen?" (+ 20r, 21z) — dipakai Jadwal Fixed dan Mixed; isinya per mode dari [FinishNotice].
-Future<bool> confirmFinishTournament(BuildContext context, ActiveTournament active) => showMabarConfirm(
+/// Dialog tetap terbuka "Menyimpan…" sampai [finish] dijawab (AC-CH14a); null = Batal.
+Future<CommitResult?> confirmFinishTournament(
+  BuildContext context,
+  ActiveTournament active,
+  Future<CommitResult> Function() finish,
+) => showCommitConfirm(
   context,
   title: 'Akhiri turnamen?',
   message: FinishNotice.message(active),
   confirmLabel: 'Akhiri',
   destructive: true,
+  commit: finish,
 );
 
 /// Tombol Klasemen di action bar Jadwal: tombol utama "Klasemen" setelah Final (06c, 12l), sekunder selama

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/mabar_theme.dart';
+import '../../../core/widgets/mabar_ball.dart';
 import '../../../core/widgets/mabar_controls.dart';
 import '../../../core/widgets/mabar_group.dart';
 import '../../../core/widgets/mabar_inputs.dart';
@@ -32,14 +33,11 @@ class _ManagePlayers extends ConsumerStatefulWidget {
   ConsumerState<_ManagePlayers> createState() => _ManagePlayersState();
 }
 
-class _ManagePlayersState extends ConsumerState<_ManagePlayers> {
+class _ManagePlayersState extends ConsumerState<_ManagePlayers> with CommitWaiting {
   final _name = TextEditingController();
   String? _error;
   // Sparing: klub tujuan pemain baru, tanpa pilihan awal (AC-S12).
   String? _clubId;
-
-  /// Menunggu relay (mode bersama): tombol mati, sheet tidak bisa ditutup. Mode sendiri sinkron: tidak pernah true.
-  bool _saving = false;
 
   @override
   void dispose() {
@@ -49,50 +47,40 @@ class _ManagePlayersState extends ConsumerState<_ManagePlayers> {
 
   TournamentController get _controller => ref.read(tournamentProvider.notifier);
 
-  /// Hasil non-`saved`: toast, dan sheet menutup kalau aksinya sudah tidak berlaku (bentrok, dicabut, PIN).
-  void _settle(CommitResult result) {
-    if (!mounted) return;
-    if (settleCommit(context, ref, result) == CommitOutcome.close) Navigator.pop(context);
-  }
-
-  Future<CommitResult> _wait(Future<CommitResult> commit) => awaitCommit(commit, (w) {
-    if (mounted) setState(() => _saving = w);
-  });
-
   Future<void> _add() async {
-    if (_saving) return;
+    if (saving) return;
     String? error;
-    final result = await _wait(
+    final result = await wait(
       _controller.addPlayer(_name.text, clubId: _clubId).then((r) {
         error = r.error;
         return r.result;
       }),
     );
-    if (!mounted) return;
-    setState(() => _error = error);
-    // `invalid` tanpa pesan = penjaga batas (A-7): sama dengan 3.10, isian dikosongkan.
-    if (error == null && (result is CommitSaved || result is CommitInvalid)) _name.clear();
-    if (result is! CommitSaved) _settle(result);
+    if (mounted) {
+      setState(() => _error = error);
+      // `invalid` tanpa pesan = penjaga batas (A-7): sama dengan 3.10, isian dikosongkan.
+      if (error == null && (result is CommitSaved || result is CommitInvalid)) _name.clear();
+    }
+    if (result is! CommitSaved) settleResult(result);
   }
 
   Future<void> _reinstate(String id) async {
-    if (_saving) return;
+    if (saving) return;
     String? error;
-    final result = await _wait(
+    final result = await wait(
       _controller.reinstatePlayer(id).then((r) {
         error = r.error;
         return r.result;
       }),
     );
-    if (!mounted) return;
-    setState(() => _error = error);
-    if (result is! CommitSaved) _settle(result);
+    if (mounted) setState(() => _error = error);
+    if (result is! CommitSaved) settleResult(result);
   }
 
   Future<void> _withdraw(String id) async {
-    if (_saving) return;
-    final result = await _wait(_controller.withdrawPlayer(id));
-    if (result is! CommitSaved) _settle(result);
+    if (saving) return;
+    final result = await wait(_controller.withdrawPlayer(id));
+    if (result is! CommitSaved) settleResult(result);
   }
 
   Widget _playerRow(ActiveTournament active, Player p) {
@@ -112,13 +100,16 @@ class _ManagePlayersState extends ConsumerState<_ManagePlayers> {
         // Mexicano: sudah melewatkan round → tanpa aksi (keputusan 29, 16g). Disembunyikan, bukan dicegat lewat nilai
         // balik `reinstatePlayer`, karena null berarti sukses maupun ditolak.
         trailing: active.canReinstate(p.id)
-            ? MabarRowAction(label: 'Kembalikan', restore: true, onPressed: () => _reinstate(p.id))
+            ? MabarRowAction(label: 'Kembalikan', restore: true, onPressed: saving ? null : () => _reinstate(p.id))
             : null,
       );
     }
     return MabarRow(
       title: p.name,
-      trailing: MabarRowAction(label: 'Keluarkan', onPressed: active.canWithdraw(p.id) ? () => _withdraw(p.id) : null),
+      trailing: MabarRowAction(
+        label: 'Keluarkan',
+        onPressed: active.canWithdraw(p.id) && !saving ? () => _withdraw(p.id) : null,
+      ),
     );
   }
 
@@ -142,7 +133,7 @@ class _ManagePlayersState extends ConsumerState<_ManagePlayers> {
     final canAdd = active.config.mode == PartnerMode.mixed;
 
     return PopScope(
-      canPop: !_saving,
+      canPop: !saving,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -165,13 +156,20 @@ class _ManagePlayersState extends ConsumerState<_ManagePlayers> {
                 // Sama tinggi dengan kolom nama di sebelahnya.
                 // Sparing, nama terisi tapi klub belum dipilih: tombol mati menulis alasannya (15z2, C-10).
                 MabarButton(
-                  label: clubs != null && _clubId == null && _name.text.trim().isNotEmpty ? 'Pilih klub' : 'Tambah',
+                  label: saving
+                      ? 'Menyimpan…'
+                      : clubs != null && _clubId == null && _name.text.trim().isNotEmpty
+                      ? 'Pilih klub'
+                      : 'Tambah',
+                  leading: saving ? const MabarSpinningBall(size: 20) : null,
                   expand: false,
                   height: 48,
                   // A-7: mati di batas pemain total (tanpa teks baru).
-                  onPressed:
-                      active.config.players.length >= TournamentLimits.maxPlayersToAdd ||
-                          (clubs != null && (_clubId == null || _name.text.trim().isEmpty))
+                  // Menyimpan: tombol tetap tampil aktif (bola berputar), ketukannya tak berbuat apa-apa.
+                  onPressed: saving
+                      ? () {}
+                      : active.config.players.length >= TournamentLimits.maxPlayersToAdd ||
+                            (clubs != null && (_clubId == null || _name.text.trim().isEmpty))
                       ? null
                       : _add,
                 ),

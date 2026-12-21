@@ -399,10 +399,8 @@ class TournamentController extends Notifier<ActiveTournament?> {
     final from = base ?? state!;
     // Pengambilan berkala bisa sudah mengadopsi skor HP lain selama Input Skor terbuka: tanpa cek ini tulisan dengan
     // `rev` terbaru menimpanya diam-diam (19B, jebakan 22.13 #6).
-    if (action case ScoreCommit(
-      :final matchId,
-      :final openedAs,
-    ) when !matchUnchanged(openedAs, from.matchById(matchId))) {
+    if (action case ScoreCommit(:final matchId, :final openedAs)
+        when !matchUnchanged(openedAs, from.matchById(matchId))) {
       return SynchronousFuture(CommitResult.stale(ConflictOutcome.after(action, from, from)));
     }
     return ref.read(sharedSyncProvider.notifier).commit(base: from, next: next, action: action);

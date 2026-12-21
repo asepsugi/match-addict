@@ -115,9 +115,13 @@ class _ScheduleFixedScreenState extends ConsumerState<ScheduleFixedScreen> {
         await confirmLeaveCoHost(context);
       case _MenuAction.finish:
         final active = ref.read(tournamentProvider);
-        if (active == null || !await confirmFinishTournament(context, active)) return;
-        final finished = await ref.read(tournamentProvider.notifier).finishNow();
-        if (!mounted) return;
+        if (active == null) return;
+        final finished = await confirmFinishTournament(
+          context,
+          active,
+          () => ref.read(tournamentProvider.notifier).finishNow(),
+        );
+        if (finished == null || !mounted) return;
         if (finished is! CommitSaved) {
           settleCommit(context, ref, finished);
           return;

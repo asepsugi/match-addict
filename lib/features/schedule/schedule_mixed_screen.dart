@@ -128,9 +128,12 @@ class _ScheduleMixedScreenState extends ConsumerState<ScheduleMixedScreen> {
       case _MenuAction.leave:
         await confirmLeaveCoHost(context);
       case _MenuAction.finish:
-        if (!await confirmFinishTournament(context, active)) return;
-        final finished = await ref.read(tournamentProvider.notifier).finishNow();
-        if (!mounted) return;
+        final finished = await confirmFinishTournament(
+          context,
+          active,
+          () => ref.read(tournamentProvider.notifier).finishNow(),
+        );
+        if (finished == null || !mounted) return;
         if (finished is! CommitSaved) {
           settleCommit(context, ref, finished);
           return;
@@ -157,7 +160,7 @@ class _ScheduleMixedScreenState extends ConsumerState<ScheduleMixedScreen> {
   Future<void> _cancelLastRound(int round) async {
     // Mexicano tidak bisa menambah pemain (keputusan 27): dialognya menyebut keluarkan pemain atau ubah skor (16e).
     final mexicano = widget.config.mode == PartnerMode.mexicano;
-    final ok = await showMabarConfirm(
+    final result = await showCommitConfirm(
       context,
       title: 'Batalkan R$round?',
       message: mexicano
@@ -165,10 +168,9 @@ class _ScheduleMixedScreenState extends ConsumerState<ScheduleMixedScreen> {
           : 'Jadwal R$round dihapus. Tambahkan pemain yang baru datang lewat Kelola pemain, lalu tekan "Buat R$round" lagi.',
       confirmLabel: 'Batalkan R$round',
       destructive: true,
+      commit: () => ref.read(tournamentProvider.notifier).cancelLastRound(),
     );
-    if (!ok) return;
-    final result = await ref.read(tournamentProvider.notifier).cancelLastRound();
-    if (!mounted) return;
+    if (result == null || !mounted) return;
     if (result is! CommitSaved) {
       settleCommit(context, ref, result);
       return;

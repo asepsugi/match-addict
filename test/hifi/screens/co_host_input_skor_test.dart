@@ -7,9 +7,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:match_addict/core/theme/mabar_icons.dart';
 import 'package:match_addict/core/theme/mabar_theme.dart';
+import 'package:match_addict/core/widgets/mabar_ball.dart';
 import 'package:match_addict/core/widgets/mabar_layers.dart';
 import 'package:match_addict/features/live/commit_feedback.dart';
 import 'package:match_addict/features/live/shared_sync.dart';
+import 'package:match_addict/features/schedule/group_knockout/create_bracket_flow.dart';
+import 'package:match_addict/features/schedule/schedule_widgets.dart';
 import 'package:match_addict/features/schedule/mixed/manage_players_sheet.dart';
 import 'package:match_addict/features/schedule/tournament_controller.dart';
 import 'package:match_addict/features/score_input/score_input_screen.dart';
@@ -105,12 +108,12 @@ void main() {
         (o(CommitResult.tooLarge), t(CommitResult.tooLarge)),
         (CommitOutcome.stay, 'Data terlalu besar · belum tersimpan'),
       );
-      // Dicabut / link mati / PIN: tertutup tanpa teks (halaman penonton / layar PIN yang bicara).
-      for (final r in [CommitResult.revoked, CommitResult.dead, CommitResult.needPin]) {
+      // Dicabut / link mati / PIN / versi tak cocok (HP sudah penonton, AC-CH16): tertutup tanpa teks (halaman penonton / layar PIN yang bicara).
+      for (final r in [CommitResult.revoked, CommitResult.dead, CommitResult.needPin, CommitResult.versionMismatch]) {
         expect((o(r), t(r)), (CommitOutcome.close, null));
       }
-      // Host `gone` (live berhenti) + versi tak cocok + sibuk + ditolak: isian tetap, tanpa teks baru.
-      for (final r in [CommitResult.gone, CommitResult.versionMismatch, CommitResult.busy, CommitResult.invalid]) {
+      // Host `gone` (live berhenti) + sibuk + ditolak: isian tetap, tanpa teks baru.
+      for (final r in [CommitResult.gone, CommitResult.busy, CommitResult.invalid]) {
         expect((o(r), t(r)), (CommitOutcome.stay, null));
       }
     });
@@ -176,7 +179,9 @@ void main() {
         'Data terlalu besar · belum tersimpan',
       ),
     ]) {
-      testWidgets('$frame layar tetap terbuka dengan isian + toast', (tester) async {
+      testWidgets('$frame${frame == '24aj' ? ' AC-CH17' : ''} layar tetap terbuka dengan isian + toast', (
+        tester,
+      ) async {
         final a = _frameTournament(round, court, spec);
         await expectMatchesHifi(
           tester,
@@ -329,38 +334,184 @@ void main() {
       await finish(tester);
     });
 
-    testWidgets('Kelola pemain: Keluarkan di data basi → "Data diperbarui · ulangi" dan sheet menutup (24aa)', (
-      tester,
+    testWidgets(
+      'AC-CH14a Kelola pemain: Keluarkan di data basi → "Data diperbarui · ulangi" dan sheet menutup (24aa)',
+      (tester) async {
+        await w.startShared(tester);
+        expect(await w.rina!.ctl.withdrawPlayer('p15'), CommitResult.saved);
+        tester.view.physicalSize = const Size(390, 844) * hifiPixelRatio;
+        tester.view.devicePixelRatio = hifiPixelRatio;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: w.host.c,
+            child: MaterialApp(
+              theme: MabarTheme.light(),
+              home: Builder(
+                builder: (context) =>
+                    TextButton(onPressed: () => showManagePlayersSheet(context), child: const Text('Buka')),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Buka'));
+        await w.settle(tester);
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.tap(find.text('Keluarkan').first);
+        await w.settle(tester);
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.text('Data diperbarui · ulangi'), findsOneWidget);
+        expect(find.text('Kelola pemain'), findsNothing, reason: 'sheet tertutup');
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump();
+        w.dispose();
+      },
+    );
+    testWidgets(
+      'AC-CH14a Kelola pemain: Tambah menunggu "Menyimpan…", baris terkunci; usap ke bawah tetap memberi toast',
+      (tester) async {
+        await w.startShared(tester);
+        final rina = w.rina!;
+        tester.view.physicalSize = const Size(390, 844) * hifiPixelRatio;
+        tester.view.devicePixelRatio = hifiPixelRatio;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: rina.c,
+            child: MaterialApp(
+              theme: MabarTheme.light(),
+              home: Builder(
+                builder: (context) =>
+                    TextButton(onPressed: () => showManagePlayersSheet(context), child: const Text('Buka')),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Buka'));
+        await w.settle(tester);
+        await tester.pump(const Duration(milliseconds: 400));
+        rina.net.mode = NetMode.stall;
+        await tester.enterText(find.byType(TextField), 'Zaki');
+        await tester.pump();
+        await tester.tap(find.text('Tambah'));
+        await w.settle(tester);
+        expect(find.text('Menyimpan…'), findsOneWidget);
+        expect(find.byType(MabarSpinningBall), findsOneWidget);
+        // Keluarkan mati selama menyimpan: ketukan tidak memulai commit kedua.
+        await tester.tap(find.text('Keluarkan').first, warnIfMissed: false);
+        await w.settle(tester);
+        // Usap ke bawah menutup sheet tanpa lewat PopScope; hasilnya tetap harus tampil (AC-CH8).
+        await tester.fling(find.text('Kelola pemain'), const Offset(0, 600), 2000);
+        await tester.pump(const Duration(milliseconds: 600));
+        await w.settle(tester, SharedSyncController.timeout);
+        expect(find.text('Kelola pemain'), findsNothing, reason: 'sheet tertutup');
+        expect(find.text('Tidak ada internet · belum tersimpan'), findsOneWidget);
+        rina.net.mode = NetMode.online;
+        await w.settle(tester, SharedSyncController.timeout);
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump();
+        w.dispose();
+      },
+    );
+  });
+
+  group('AC-CH14a dialog tetap terbuka "Menyimpan…" (Akhiri, Batalkan Rn, Buat bagan)', () {
+    Future<Completer<CommitResult>> open(
+      WidgetTester tester,
+      Future<CommitResult?> Function(BuildContext, Future<CommitResult> Function()) show,
+      void Function(CommitResult? r) onResult,
     ) async {
-      await w.startShared(tester);
-      expect(await w.rina!.ctl.withdrawPlayer('p15'), CommitResult.saved);
-      tester.view.physicalSize = const Size(390, 844) * hifiPixelRatio;
-      tester.view.devicePixelRatio = hifiPixelRatio;
-      addTearDown(tester.view.reset);
+      final done = Completer<CommitResult>();
       await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: w.host.c,
-          child: MaterialApp(
-            theme: MabarTheme.light(),
-            home: Builder(
-              builder: (context) =>
-                  TextButton(onPressed: () => showManagePlayersSheet(context), child: const Text('Buka')),
+        MaterialApp(
+          theme: MabarTheme.light(),
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async => onResult(await show(context, () => done.future)),
+              child: const Text('Buka'),
             ),
           ),
         ),
       );
       await tester.tap(find.text('Buka'));
-      await w.settle(tester);
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.tap(find.text('Keluarkan').first);
-      await w.settle(tester);
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('Data diperbarui · ulangi'), findsOneWidget);
-      expect(find.text('Kelola pemain'), findsNothing, reason: 'sheet tertutup');
-      await tester.pump(const Duration(seconds: 3));
-      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      return done;
+    }
+
+    Future<void> checkBusy(
+      WidgetTester tester,
+      String confirm,
+      Completer<CommitResult> done,
+      List<CommitResult?> got,
+    ) async {
+      await tester.tap(find.text(confirm));
       await tester.pump();
-      w.dispose();
+      expect(find.text('Menyimpan…'), findsOneWidget);
+      expect(find.text(confirm), findsNothing);
+      await tester.tap(find.text('Batal'), warnIfMissed: false);
+      await tester.pump();
+      expect(find.text('Menyimpan…'), findsOneWidget, reason: 'Batal mati selama menunggu');
+      await tester.state<NavigatorState>(find.byType(Navigator)).maybePop();
+      await tester.pump();
+      expect(find.text('Menyimpan…'), findsOneWidget, reason: 'back tidak menutup');
+      expect(got, isEmpty);
+      done.complete(CommitResult.offline);
+      await tester.pumpAndSettle();
+      expect(find.text('Menyimpan…'), findsNothing);
+      expect(got, [CommitResult.offline]);
+    }
+
+    testWidgets('Akhiri turnamen', (tester) async {
+      final got = <CommitResult?>[];
+      final a = _frameTournament(1, 1, ('Andi P', 'Budi S', 'Citra L', 'Dewi A', null, null));
+      final done = await open(tester, (c, f) => confirmFinishTournament(c, a, f), got.add);
+      await checkBusy(tester, 'Akhiri', done, got);
+    });
+
+    testWidgets('Batalkan Rn', (tester) async {
+      final got = <CommitResult?>[];
+      final done = await open(
+        tester,
+        (c, f) => showCommitConfirm(
+          c,
+          title: 'Batalkan R3?',
+          message: 'Jadwal R3 dihapus.',
+          confirmLabel: 'Batalkan R3',
+          destructive: true,
+          commit: f,
+        ),
+        got.add,
+      );
+      await checkBusy(tester, 'Batalkan R3', done, got);
+    });
+
+    testWidgets('Buat bagan', (tester) async {
+      final got = <CommitResult?>[];
+      final done = Completer<CommitResult>();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: MabarTheme.light(),
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async => got.add(
+                await showBusyDialog<CommitResult>(
+                  context,
+                  barrierDismissible: true,
+                  run: () => done.future,
+                  builder: (busy, cancel, confirm) =>
+                      BuildBracketDialog(rows: const [], busy: busy, onCancel: cancel, onConfirm: confirm),
+                ),
+              ),
+              child: const Text('Buka'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Buka'));
+      await tester.pumpAndSettle();
+      await checkBusy(tester, 'Buat bagan', done, got);
     });
   });
 }

@@ -569,13 +569,13 @@ class MabarMenu<T> extends StatelessWidget {
 /// `.toast` — pesan singkat bertinta di atas action bar (hanya "Hasil disalin", 11c), hilang sendiri.
 /// Diletakkan 19 pt di atas action bar: bawaannya 84 + safe area bawah (minimal 12) dari bawah layar, untuk
 /// action bar satu tombol; layar dengan action bar lain memberi [bottom] (tinggi action bar + 19).
-void showMabarToast(
-  BuildContext context,
-  String message, {
-  IconData icon = MabarIcons.check,
-  double? bottom,
-}) {
-  final overlay = Overlay.of(context);
+void showMabarToast(BuildContext context, String message, {IconData icon = MabarIcons.check, double? bottom}) {
+  showMabarToastIn(Overlay.of(context), message, icon: icon, bottom: bottom);
+}
+
+/// [showMabarToast] di overlay yang sudah diambil lebih dulu: untuk hasil yang datang setelah sheet pemanggilnya tertutup
+/// (usap ke bawah selama menyimpan), saat `context`-nya sudah tidak ada.
+void showMabarToastIn(OverlayState overlay, String message, {IconData icon = MabarIcons.check, double? bottom}) {
   late final OverlayEntry entry;
   entry = OverlayEntry(
     builder: (context) => Positioned(

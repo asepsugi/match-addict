@@ -124,7 +124,7 @@ void main() {
       expectSaved(ctl().generateNextRound, 'generateNextRound');
       expectSaved(ctl().cancelLastRound, 'cancelLastRound');
 
-      // addPlayer/reinstatePlayer tetap `String?` (pesan validasi untuk sheet); state tetap berubah sinkron.
+      // addPlayer/reinstatePlayer menjawab `({error, result})` (pesan validasi + hasil commit); state tetap berubah sinkron.
       final beforeAdd = read();
       expect(errorOf(ctl().addPlayer('Zaki')), isNull);
       expect(read()!.config.players.length, beforeAdd!.config.players.length + 1);

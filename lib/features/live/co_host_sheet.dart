@@ -15,6 +15,7 @@ import '../../models/models.dart';
 import '../../services/live/co_host.dart';
 import '../schedule/tournament_controller.dart';
 import 'capabilities.dart';
+import 'commit_feedback.dart';
 import 'co_host_session.dart';
 import 'live_host_controller.dart';
 import 'shared_sync.dart';
@@ -54,73 +55,12 @@ Future<void> showCoHostSheet(BuildContext context) async {
 double _sheetToastBottom(BuildContext context) =>
     MabarSize.primaryButton + max(16.0, MediaQuery.paddingOf(context).bottom) + 19;
 
-/// Dialog ya/tidak yang tetap terbuka dan modal selama [run] berjalan (hasilnya datang dari relay): kedua tombol mati,
-/// back dan scrim tidak menutup. Hasil null = Batal.
-class _BusyConfirm<T> extends StatefulWidget {
-  final String title;
-  final String message;
-  final String confirmLabel;
-  final bool destructive;
-  final Future<T> Function() run;
-
-  const _BusyConfirm({
-    required this.title,
-    required this.message,
-    required this.confirmLabel,
-    required this.destructive,
-    required this.run,
-  });
-
-  @override
-  State<_BusyConfirm<T>> createState() => _BusyConfirmState<T>();
-}
-
-class _BusyConfirmState<T> extends State<_BusyConfirm<T>> {
-  bool _busy = false;
-
-  Future<void> _confirm() async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    final result = await widget.run();
-    if (mounted) Navigator.of(context).pop(result);
-  }
-
-  @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !_busy,
-    child: MabarConfirmDialog(
-      title: widget.title,
-      message: widget.message,
-      confirmLabel: widget.confirmLabel,
-      destructive: widget.destructive,
-      busy: _busy,
-      onCancel: () => Navigator.of(context).pop(),
-      onConfirm: _confirm,
-    ),
-  );
-}
-
-Future<T?> _showBusyConfirm<T>(
-  BuildContext context, {
-  required String title,
-  required String message,
-  required String confirmLabel,
-  bool destructive = false,
-  required Future<T> Function() run,
-}) => showDialog<T>(
-  context: context,
-  useSafeArea: false,
-  barrierDismissible: false,
-  builder: (_) =>
-      _BusyConfirm<T>(title: title, message: message, confirmLabel: confirmLabel, destructive: destructive, run: run),
-);
-
 /// Keluar & mulai baru di HP co-host (24at, 24au): dialog tetap terbuka selama relay belum menjawab. Berhasil → sesi
 /// melepas slot dan membuka Beranda sendiri; tanpa internet → toast, tetap co-host. "Keluar" biru: turnamen host tidak
 /// berubah.
 Future<void> confirmLeaveCoHost(BuildContext context) async {
   final container = ProviderScope.containerOf(context, listen: false);
-  final result = await _showBusyConfirm<LeaveResult>(
+  final result = await showBusyConfirm<LeaveResult>(
     context,
     title: 'Keluar dari turnamen ini?',
     message: 'Turnamen host tidak berubah.',
@@ -138,7 +78,7 @@ Future<void> _invite(BuildContext context) async {
   final container = ProviderScope.containerOf(context, listen: false);
   const risk = 'Siapa pun yang punya link dan PIN co-host bisa mengubah turnamen ini.';
   final liveOn = container.read(liveHostProvider) != null;
-  final result = await _showBusyConfirm<CoHostInviteResult>(
+  final result = await showBusyConfirm<CoHostInviteResult>(
     context,
     title: 'Undang co-host?',
     message: liveOn ? risk : 'Live score ikut menyala. $risk',
@@ -285,7 +225,7 @@ class CoHostSheet extends ConsumerWidget {
 
   /// Cabut satu (24k) butuh internet: gagal → dialog dan sheet tertutup, toast 24m, co-host tetap.
   Future<void> _revokeOne(BuildContext context, WidgetRef ref, int slot) async {
-    final status = await _showBusyConfirm<CoHostRevokeStatus>(
+    final status = await showBusyConfirm<CoHostRevokeStatus>(
       context,
       title: 'Cabut Co-host $slot?',
       message: 'HP itu hanya bisa melihat.',
@@ -300,7 +240,7 @@ class CoHostSheet extends ConsumerWidget {
   Future<void> _revokeAll(BuildContext context, WidgetRef ref) async {
     final offline = ref.read(sharedSyncViewProvider)?.offline ?? false;
     final controller = ref.read(liveHostProvider.notifier);
-    final status = await _showBusyConfirm<CoHostRevokeStatus>(
+    final status = await showBusyConfirm<CoHostRevokeStatus>(
       context,
       title: 'Cabut semua co-host?',
       message: offline

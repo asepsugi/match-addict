@@ -118,7 +118,7 @@ class LiveNoInternet extends StatelessWidget {
             label: 'Coba lagi',
             variant: MabarButtonVariant.secondary,
             small: true,
-            leading: retrying ? const _SpinningBall(size: 18) : null,
+            leading: retrying ? const MabarSpinningBall(size: 18) : null,
             onPressed: retrying ? null : onRetry,
           ),
         ),
@@ -132,40 +132,5 @@ class LiveLoading extends StatelessWidget {
   const LiveLoading({super.key});
 
   @override
-  Widget build(BuildContext context) => const _Centered(child: _SpinningBall(size: 40));
-}
-
-/// Bola wordmark berputar (12o, 12r); diam kalau animasi dimatikan.
-class _SpinningBall extends StatefulWidget {
-  final double size;
-  const _SpinningBall({required this.size});
-
-  @override
-  State<_SpinningBall> createState() => _SpinningBallState();
-}
-
-class _SpinningBallState extends State<_SpinningBall> with SingleTickerProviderStateMixin {
-  late final _spin = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200));
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _spin.stop();
-    } else if (!_spin.isAnimating) {
-      _spin.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _spin.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => RotationTransition(
-    turns: _spin,
-    child: MabarBall(size: widget.size),
-  );
+  Widget build(BuildContext context) => const _Centered(child: MabarSpinningBall(size: 40));
 }

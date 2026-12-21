@@ -121,108 +121,114 @@ class _ManageCourtsState extends ConsumerState<_ManageCourts> with CommitWaiting
 
     return PopScope(
       canPop: !saving,
-      child: MabarSheet(
-        title: 'Kelola court',
-        footer: canAdd && saving
-            ? MabarButton(label: 'Menyimpan…', leading: const MabarSpinningBall(size: 20), onPressed: () {})
-            : canAdd
-            ? MabarButton(
-                label: 'Tambah court',
-                icon: MabarIcons.plus,
-                meta: tooShort
-                    ? null
-                    : switch (use.use) {
-                        CourtUse.now => null,
-                        CourtUse.nextRound => '· mulai R${active.roundCount + 1}',
-                        CourtUse.unused => '· belum terpakai',
-                      },
-                onPressed: tooShort
-                    ? null
-                    : () async {
-                        final saved = await settle(
-                          ref
-                              .read(tournamentProvider.notifier)
-                              .addCourt(
-                                name: _clipped(_name.text),
-                                colorIndex: colorIndex,
-                                bookingMinutes: _hours * 60,
-                              ),
-                        );
-                        if (saved && context.mounted) Navigator.pop(context);
-                      },
-              )
-            : null,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            MabarSection(
-              // Jumlah ditulis angka dulu, seperti "10 pemain aktif · 1 keluar" di Kelola pemain.
-              header: MabarGroupLabel(
-                expired > 0 ? '${courts.length} court · $expired habis' : '${courts.length} court',
-              ),
-              child: MabarGroup(
-                color: MabarColors.paper,
-                children: [
-                  for (final (i, c) in courts.indexed)
-                    MabarRow(
-                      padded: true,
-                      leading: CourtSwatch(color: MabarColors.courtPalette[c.colorIndex], number: i + 1),
-                      titleWidget: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            c.name,
-                            style: MabarType.body.copyWith(fontWeight: FontWeight.w600, color: MabarColors.ink),
-                          ),
-                          Text(_windowLeft(active, c, now), style: MabarType.caption),
-                        ],
-                      ),
-                      chevron: true,
-                      onTap: () => Navigator.pop(context, c.id),
-                    ),
-                ],
-              ),
-            ),
-            if (canAdd) ...[
-              const SizedBox(height: 16),
+      child: IgnorePointer(
+        ignoring: saving,
+        child: MabarSheet(
+          title: 'Kelola court',
+          footer: canAdd && saving
+              ? MabarButton(label: 'Menyimpan…', leading: const MabarSpinningBall(size: 20), onPressed: () {})
+              : canAdd
+              ? MabarButton(
+                  label: 'Tambah court',
+                  icon: MabarIcons.plus,
+                  meta: tooShort
+                      ? null
+                      : switch (use.use) {
+                          CourtUse.now => null,
+                          CourtUse.nextRound => '· mulai R${active.roundCount + 1}',
+                          CourtUse.unused => '· belum terpakai',
+                        },
+                  onPressed: tooShort
+                      ? null
+                      : () async {
+                          final saved = await settle(
+                            ref
+                                .read(tournamentProvider.notifier)
+                                .addCourt(
+                                  name: _clipped(_name.text),
+                                  colorIndex: colorIndex,
+                                  bookingMinutes: _hours * 60,
+                                ),
+                          );
+                          if (saved && context.mounted) Navigator.pop(context);
+                        },
+                )
+              : null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
               MabarSection(
-                header: const MabarGroupLabel('Court baru'),
-                note: tooShort
-                    ? MabarGroupNote('Lebih pendek dari durasi match ($duration mnt)', error: true)
-                    : MabarGroupNote('Sampai ${clockText(until)}'),
+                // Jumlah ditulis angka dulu, seperti "10 pemain aktif · 1 keluar" di Kelola pemain.
+                header: MabarGroupLabel(
+                  expired > 0 ? '${courts.length} court · $expired habis' : '${courts.length} court',
+                ),
                 child: MabarGroup(
                   color: MabarColors.paper,
                   children: [
-                    MabarRow(
-                      padded: true,
-                      leading: CourtSwatch(
-                        color: MabarColors.courtPalette[colorIndex],
-                        number: number,
-                        onTap: () => _pickColor(number, colorIndex),
+                    for (final (i, c) in courts.indexed)
+                      MabarRow(
+                        padded: true,
+                        leading: CourtSwatch(color: MabarColors.courtPalette[c.colorIndex], number: i + 1),
+                        titleWidget: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              c.name,
+                              style: MabarType.body.copyWith(fontWeight: FontWeight.w600, color: MabarColors.ink),
+                            ),
+                            Text(_windowLeft(active, c, now), style: MabarType.caption),
+                          ],
+                        ),
+                        chevron: true,
+                        onTap: () => Navigator.pop(context, c.id),
                       ),
-                      titleWidget: MabarField.inline(
-                        controller: _name,
-                        hint: 'Court $number',
-                        fillColor: MabarColors.card,
-                        textCapitalization: TextCapitalization.words,
-                        onChanged: (_) => setState(() {}),
-                      ),
-                      trailing: MabarStepper(
-                        semanticName: 'booking',
-                        value: _hours,
-                        min: 1,
-                        max: _maxBookingHours,
-                        unit: 'jam',
-                        error: tooShort,
-                        onChanged: (h) => setState(() => _hours = h),
-                      ),
-                    ),
                   ],
                 ),
               ),
-              if (!tooShort && use.use == CourtUse.now) ...[const SizedBox(height: 16), _landing(active, use.players)],
+              if (canAdd) ...[
+                const SizedBox(height: 16),
+                MabarSection(
+                  header: const MabarGroupLabel('Court baru'),
+                  note: tooShort
+                      ? MabarGroupNote('Lebih pendek dari durasi match ($duration mnt)', error: true)
+                      : MabarGroupNote('Sampai ${clockText(until)}'),
+                  child: MabarGroup(
+                    color: MabarColors.paper,
+                    children: [
+                      MabarRow(
+                        padded: true,
+                        leading: CourtSwatch(
+                          color: MabarColors.courtPalette[colorIndex],
+                          number: number,
+                          onTap: () => _pickColor(number, colorIndex),
+                        ),
+                        titleWidget: MabarField.inline(
+                          controller: _name,
+                          hint: 'Court $number',
+                          fillColor: MabarColors.card,
+                          textCapitalization: TextCapitalization.words,
+                          onChanged: (_) => setState(() {}),
+                        ),
+                        trailing: MabarStepper(
+                          semanticName: 'booking',
+                          value: _hours,
+                          min: 1,
+                          max: _maxBookingHours,
+                          unit: 'jam',
+                          error: tooShort,
+                          onChanged: (h) => setState(() => _hours = h),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (!tooShort && use.use == CourtUse.now) ...[
+                  const SizedBox(height: 16),
+                  _landing(active, use.players),
+                ],
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -313,61 +319,64 @@ class _CourtDetailState extends ConsumerState<_CourtDetail> with CommitWaiting {
 
     return PopScope(
       canPop: !saving,
-      child: MabarSheet(
-        title: original.name,
-        subtitle: _windowLeft(active, preview, now),
-        action: active.canRemoveCourt(original.id)
-            ? MabarTextButton(label: 'Hapus', tone: MabarTextTone.danger, onPressed: () => _remove(active, original))
-            : null,
-        footer: saving
-            ? MabarButton(label: 'Menyimpan…', leading: const MabarSpinningBall(size: 20), onPressed: () {})
-            : MabarButton(
-                label: 'Simpan',
-                icon: MabarIcons.check,
-                onPressed: changed && !tooShort
-                    ? () async {
-                        final saved = await settle(ref.read(tournamentProvider.notifier).updateCourt(preview));
-                        if (saved && context.mounted) Navigator.pop(context);
-                      }
-                    : null,
+      child: IgnorePointer(
+        ignoring: saving,
+        child: MabarSheet(
+          title: original.name,
+          subtitle: _windowLeft(active, preview, now),
+          action: active.canRemoveCourt(original.id)
+              ? MabarTextButton(label: 'Hapus', tone: MabarTextTone.danger, onPressed: () => _remove(active, original))
+              : null,
+          footer: saving
+              ? MabarButton(label: 'Menyimpan…', leading: const MabarSpinningBall(size: 20), onPressed: () {})
+              : MabarButton(
+                  label: 'Simpan',
+                  icon: MabarIcons.check,
+                  onPressed: changed && !tooShort
+                      ? () async {
+                          final saved = await settle(ref.read(tournamentProvider.notifier).updateCourt(preview));
+                          if (saved && context.mounted) Navigator.pop(context);
+                        }
+                      : null,
+                ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              MabarSection(
+                note: tooShort ? MabarGroupNote('Lebih pendek dari durasi match ($duration mnt)', error: true) : null,
+                child: MabarGroup(
+                  color: MabarColors.paper,
+                  children: [
+                    MabarRow(
+                      padded: true,
+                      leading: CourtSwatch(
+                        color: MabarColors.courtPalette[_colorIndex],
+                        number: number,
+                        onTap: () => _pickColor(name),
+                      ),
+                      titleWidget: MabarField.inline(
+                        controller: _name,
+                        hint: 'Court $number',
+                        fillColor: MabarColors.card,
+                        textCapitalization: TextCapitalization.words,
+                        onChanged: (_) => setState(() {}),
+                      ),
+                      trailing: MabarStepper(
+                        semanticName: 'booking',
+                        value: _hours,
+                        min: _minHours,
+                        max: _maxBookingHours,
+                        unit: 'jam',
+                        error: tooShort,
+                        onChanged: (h) => setState(() => _hours = h),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            MabarSection(
-              note: tooShort ? MabarGroupNote('Lebih pendek dari durasi match ($duration mnt)', error: true) : null,
-              child: MabarGroup(
-                color: MabarColors.paper,
-                children: [
-                  MabarRow(
-                    padded: true,
-                    leading: CourtSwatch(
-                      color: MabarColors.courtPalette[_colorIndex],
-                      number: number,
-                      onTap: () => _pickColor(name),
-                    ),
-                    titleWidget: MabarField.inline(
-                      controller: _name,
-                      hint: 'Court $number',
-                      fillColor: MabarColors.card,
-                      textCapitalization: TextCapitalization.words,
-                      onChanged: (_) => setState(() {}),
-                    ),
-                    trailing: MabarStepper(
-                      semanticName: 'booking',
-                      value: _hours,
-                      min: _minHours,
-                      max: _maxBookingHours,
-                      unit: 'jam',
-                      error: tooShort,
-                      onChanged: (h) => setState(() => _hours = h),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (!tooShort && use.use == CourtUse.now) ...[const SizedBox(height: 16), _landing(active, use.players)],
-          ],
+              if (!tooShort && use.use == CourtUse.now) ...[const SizedBox(height: 16), _landing(active, use.players)],
+            ],
+          ),
         ),
       ),
     );
