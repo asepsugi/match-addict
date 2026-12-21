@@ -1,12 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:match_addict/features/live/co_host_mode.dart';
 import 'package:match_addict/features/live/co_host_pin_screen.dart';
+import 'package:match_addict/features/live/co_host_screen.dart';
 import 'package:match_addict/features/live/co_host_session.dart';
 import 'package:match_addict/features/live/live_host_controller.dart';
 import 'package:match_addict/features/schedule/tournament_controller.dart';
+import 'package:match_addict/features/score_input/score_input_screen.dart';
+import 'package:match_addict/features/score_input/widgets/score_board.dart';
 import 'package:match_addict/services/live/live_relay.dart';
 import 'package:match_addict/services/live/tab_session.dart' hide CoHostCredential;
 import 'package:match_addict/services/storage/co_host_store.dart';
@@ -39,7 +46,7 @@ void main() {
       });
 
   /// Layar PIN di atas sesi co-host asli HP Rina; animasi dimatikan supaya bola "Memeriksa…" diam (pumpAndSettle).
-  Future<Widget> pinScreen(WidgetTester tester, {NetMode mode = NetMode.online}) async {
+  Future<Widget> pinScreen(WidgetTester tester, {NetMode mode = NetMode.online, GoRouter? router}) async {
     await w.startGaruda();
     await w.invite(rinaToken, rinaPin);
     await w.settle(tester);
@@ -56,17 +63,19 @@ void main() {
           )
           .then(http.Response.fromStream);
     });
+    final overrides = [
+      ...coHostModeOverrides((code: garudaCode, token: rinaToken), CoHostStore(null)),
+      tabSessionProvider.overrideWithValue(tab),
+      clockProvider.overrideWithValue(() => w.now),
+      liveRelayProvider.overrideWithValue(LiveRelay(base: Uri.parse('https://relay.test'), client: client)),
+    ];
+    if (router != null) return hifiRouterScreen(router, overrides: overrides);
     return hifiScreen(
       Builder(
         builder: (context) =>
             MediaQuery(data: MediaQuery.of(context).copyWith(disableAnimations: true), child: const CoHostPinScreen()),
       ),
-      overrides: [
-        ...coHostModeOverrides((code: garudaCode, token: rinaToken), CoHostStore(null)),
-        tabSessionProvider.overrideWithValue(tab),
-        clockProvider.overrideWithValue(() => w.now),
-        liveRelayProvider.overrideWithValue(LiveRelay(base: Uri.parse('https://relay.test'), client: client)),
-      ],
+      overrides: overrides,
     );
   }
 
@@ -202,4 +211,52 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 11));
   });
+
+  tw(
+    'AC-CH20 sesi 24 jam habis: commit dari Input Skor dijawab needPin → Input Skor tertutup, entri tab terhapus, layar PIN',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844) * hifiPixelRatio;
+      tester.view.devicePixelRatio = hifiPixelRatio;
+      addTearDown(tester.view.reset);
+      final router = GoRouter(
+        routes: [
+          GoRoute(path: '/', builder: (_, _) => const CoHostScreen()),
+          GoRoute(
+            path: '/score-input',
+            builder: (_, state) => ScoreInputScreen(matchId: state.extra! as String),
+          ),
+        ],
+      );
+      final screen = await pinScreen(tester, router: router);
+      await tester.pumpWidget(screen);
+      await ready(tester);
+      await typePin(tester, rinaPin);
+      await w.settle(tester);
+      await tester.pumpAndSettle();
+      expect(tab.read(garudaCode), isNotNull);
+      expect(find.byType(CoHostPinScreen), findsNothing, reason: 'sudah masuk, Jadwal tampil');
+
+      final active = ProviderScope.containerOf(tester.element(find.byType(CoHostScreen))).read(tournamentProvider)!;
+      unawaited(router.push('/score-input', extra: active.matchesOfRound(active.roundCount).first.id));
+      await tester.pumpAndSettle();
+      expect(find.byType(ScoreInputScreen), findsOneWidget);
+
+      // Sesi tab lewat 24 jam: tulisan berikutnya ditolak relay dengan 401 `pin`.
+      w.now = w.now.add(const Duration(hours: 24, minutes: 2));
+      for (final d in [1, 2]) {
+        await tester.tap(find.descendant(of: find.byType(ScoreKeypad), matching: find.text('$d')));
+        await tester.pump();
+      }
+      await tester.tap(find.text('Simpan skor'));
+      await w.settle(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ScoreInputScreen), findsNothing, reason: 'Input Skor tertutup');
+      expect(tab.read(garudaCode), isNull, reason: 'entri sessionStorage terhapus');
+      expect(find.byType(CoHostPinScreen), findsOneWidget);
+      expect(find.text('Mabar Jumat PB Garuda · Americano 21'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 11));
+    },
+  );
 }
