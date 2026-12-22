@@ -9,6 +9,7 @@ import '../../features/detail_player/detail_player_screen.dart';
 import '../../features/leaderboard/leaderboard_screen.dart';
 import '../../features/live/co_host_screen.dart';
 import '../../features/live/live_screen.dart';
+import '../../features/live/schedule_tag.dart';
 import '../../features/schedule/schedule_fixed_screen.dart';
 import '../../features/schedule/schedule_mixed_screen.dart';
 import '../../features/share/share_result_screen.dart';
@@ -50,9 +51,12 @@ final appRouter = GoRouter(
       path: '/schedule',
       builder: (_, state) {
         final config = state.extra as TournamentConfig;
-        return config.mode == PartnerMode.fixed
-            ? ScheduleFixedScreen(config: config)
-            : ScheduleMixedScreen(config: config);
+        // Toast host baru hasil serah + "Buka di browser" tiap Jadwal dibuka (keputusan 179); di luar itu diam.
+        return CoHostNoticeToast(
+          child: config.mode == PartnerMode.fixed
+              ? ScheduleFixedScreen(config: config)
+              : ScheduleMixedScreen(config: config),
+        );
       },
     ),
     GoRoute(

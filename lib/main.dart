@@ -11,7 +11,10 @@ import 'features/live/co_host_mode.dart';
 import 'features/live/co_host_session.dart';
 import 'features/live/handover.dart';
 import 'features/live/live_host_controller.dart';
+import 'features/live/live_screen.dart';
 import 'features/live/live_view_controller.dart';
+import 'features/live/open_home.dart';
+import 'features/live/persist_storage.dart';
 import 'features/live/shared_sync.dart';
 import 'features/schedule/tournament_controller.dart';
 import 'services/live/live_relay.dart';
@@ -32,6 +35,9 @@ Future<void> main() async {
   // Dibuka dari link live (`#/live/KODE`): seluruh app jadi halaman penonton. Turnamen datang dari relay dan
   // simpanan Hive penonton sendiri tidak dibuka, jadi turnamennya di HP ini tidak pernah tertimpa.
   // Link co-host (`#/co/KODE-T`, logic.md 22.7) dibaca lebih dulu.
+  // Link pindah sesi host `#/host/KODE-H` ("Buka di browser", 22.8b) dibaca paling dulu: selesai → alamat tanpa fragment.
+  final hostLink = LiveRelay.hostIn(Uri.base);
+  if (hostLink != null) return _bootHostLink(hostLink);
   final coHostLink = LiveRelay.coHostIn(Uri.base);
   final liveCode = coHostLink == null ? LiveRelay.codeIn(Uri.base) : null;
   handleBrowserBack(appRouter);
@@ -67,6 +73,25 @@ Future<List<Override>> _ownOverrides(({String code, String token})? coHostLink) 
 /// salinan memori keadaan sebelum klaim (baca saja), Hive tidak disentuh; [ClaimPendingWatcher] mengulang GET.
 Future<({TournamentStore store, TournamentStore? pending})> _finishInterruptedClaim(TournamentStore store) =>
     finishInterruptedClaim(store, LiveRelay());
+
+/// 22.8b: klaim terputus diselesaikan dulu (22.8a langkah 6), lalu [takeHostLink]. Selain tanpa internet halaman pindah
+/// ke alamat biasa (`location.replace`, link hilang dari riwayat) dan boot ulang dari Hive. Tanpa internet: status
+/// "Tidak ada internet", link tetap di address bar sampai dicoba ulang.
+Future<void> _bootHostLink(({String code, String token}) link) async {
+  final box = await _openBox();
+  TournamentStore? hive;
+  if (box != null) {
+    final boot = await _finishInterruptedClaim(TournamentStore(box));
+    if (boot.pending == null) hive = boot.store;
+  }
+  final result = await takeHostLink(hive, LiveRelay(), link);
+  if (result == HostLinkBoot.offline) {
+    runApp(MaterialApp(debugShowCheckedModeBanner: false, theme: MabarTheme.light(), home: const HostLinkOffline()));
+    return;
+  }
+  if (result == HostLinkBoot.moved) persistStorage();
+  openHome();
+}
 
 /// Box Hive untuk turnamen. Kalau gagal dibuka (disk penuh, browser mode
 /// private), app tetap jalan dengan penyimpanan memori (null) — lebih baik kehilangan

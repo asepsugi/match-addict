@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/app_version.dart';
 import '../../models/models.dart';
 import '../../services/live/co_host.dart';
 import '../../services/live/live_relay.dart';
@@ -119,6 +120,76 @@ Future<({TournamentStore store, TournamentStore? pending})> finishInterruptedCla
     case ClaimBoot.none || ClaimBoot.restored:
       return (store: store, pending: null);
   }
+}
+
+/// Hasil boot link `#/host/KODE-H` di browser luar (22.8b). Selain [offline]: `main()` pindah ke alamat tanpa fragment.
+enum HostLinkBoot {
+  /// `hostKey` terbukti: turnamen + sesi host tertulis (urutan 22.8a langkah 4 tanpa R17), HP ini host.
+  moved,
+
+  /// `hostKey` beda, 404, `gen` beda, payload tidak sah, atau simpanan tidak bisa ditulis: tidak ada yang ditulis.
+  refused,
+
+  /// Slot aktif berisi turnamen berjalan (pola R18 `active`): tidak ada yang ditulis.
+  running,
+
+  /// GET gagal: "Tidak ada internet", link tetap di address bar sampai dicoba ulang.
+  offline,
+}
+
+/// Boot link `#/host/KODE-H` (22.8b): satu GET → `hostKey` = 8 hex SHA-256(H) dan `gen` dicatat → urutan tulis 22.8a
+/// langkah 4 (dengan `claimUndo`, tanpa R17: kepemilikan sudah terbukti `hostKey`) → `live` tanpa `claim`. [hive] =
+/// simpanan Hive browser ini setelah [finishInterruptedClaim]; null = tidak bisa ditulis (box gagal dibuka, klaim lama
+/// tertunda). WebView asal tidak melepas apa pun: kedua wadah memegang token yang sama (jebakan 22.13 #34).
+Future<HostLinkBoot> takeHostLink(
+  TournamentStore? hive,
+  LiveRelay relay,
+  ({String code, String token}) link, {
+  String version = appVersion,
+}) async {
+  if (hive == null || hive.hasClaimUndo) return HostLinkBoot.refused;
+  if (CoHostStore.ownHasRunningIn(hive)) return HostLinkBoot.running;
+  final LiveEnvelope? env;
+  try {
+    final r = await _boundedFetch(relay)(link.code);
+    if (r.gone) return HostLinkBoot.refused;
+    env = r.envelope;
+  } catch (_) {
+    return HostLinkBoot.offline;
+  }
+  // `since` 0 selalu menjawab amplop; 204 di sini = jawaban janggal, dicoba ulang seperti tanpa internet.
+  if (env == null) return HostLinkBoot.offline;
+  if (env.gen == null || env.hostKey != sha256Hex(link.token).substring(0, 8)) return HostLinkBoot.refused;
+  // Sesi live lama browser ini untuk kode yang sama dengan `gen` lain = live itu sudah diganti (I-CH9).
+  final local = hive.loadLive();
+  if (local != null && local.code == link.code && local.gen != null && local.gen != env.gen) {
+    return HostLinkBoot.refused;
+  }
+  final verdict = RemoteCheck.verdict(null, env.payload, version);
+  if (verdict is! RemoteOk) return HostLinkBoot.refused;
+  final live = LiveSession(
+    tournamentId: verdict.decoded.tournament.id,
+    code: link.code,
+    token: link.token,
+    sentAt: DateTime.fromMillisecondsSinceEpoch(env.at),
+    coHosts: [for (final c in env.cohosts) CoHostRef(slot: c.slot, id: c.id, dead: c.dead)],
+    claim: true,
+    gen: env.gen,
+  );
+  switch (await CoHostStore.writeClaimTo(hive, claimed: verdict.decoded, live: live)) {
+    case ClaimWrite.running:
+      return HostLinkBoot.running;
+    case ClaimWrite.failed:
+      return HostLinkBoot.refused;
+    case ClaimWrite.written:
+      break;
+  }
+  try {
+    await CoHostStore.confirmClaimTo(hive, live.copyWith(claim: false));
+  } catch (_) {
+    // `claim` + `claimUndo` tertinggal: boot berikutnya (22.8a langkah 6) melihat `hostKey` = kunci H → selesai.
+  }
+  return HostLinkBoot.moved;
 }
 
 /// GET amplop klaim dengan batas tunggu `lastFetchTimeout` (boot dan klaim tertunda).

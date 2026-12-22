@@ -569,26 +569,61 @@ class MabarMenu<T> extends StatelessWidget {
 /// `.toast` — pesan singkat bertinta di atas action bar (hanya "Hasil disalin", 11c), hilang sendiri.
 /// Diletakkan 19 pt di atas action bar: bawaannya 84 + safe area bawah (minimal 12) dari bawah layar, untuk
 /// action bar satu tombol; layar dengan action bar lain memberi [bottom] (tinggi action bar + 19).
-void showMabarToast(BuildContext context, String message, {IconData icon = MabarIcons.check, double? bottom}) {
-  showMabarToastIn(Overlay.of(context), message, icon: icon, bottom: bottom);
+/// [action] = `.toast.act` (tombol di baris kedua, mis. "Buka di browser" 24be): toast menerima ketukan dan hilang
+/// saat tombolnya diketuk.
+void showMabarToast(
+  BuildContext context,
+  String message, {
+  IconData icon = MabarIcons.check,
+  double? bottom,
+  ({String label, VoidCallback onTap})? action,
+}) {
+  showMabarToastIn(Overlay.of(context), message, icon: icon, bottom: bottom, action: action);
 }
 
 /// [showMabarToast] di overlay yang sudah diambil lebih dulu: untuk hasil yang datang setelah sheet pemanggilnya tertutup
 /// (usap ke bawah selama menyimpan), saat `context`-nya sudah tidak ada.
-void showMabarToastIn(OverlayState overlay, String message, {IconData icon = MabarIcons.check, double? bottom}) {
+void showMabarToastIn(
+  OverlayState overlay,
+  String message, {
+  IconData icon = MabarIcons.check,
+  double? bottom,
+  ({String label, VoidCallback onTap})? action,
+}) {
   late final OverlayEntry entry;
+  var removed = false;
+  void remove() {
+    if (removed) return;
+    removed = true;
+    entry.remove();
+  }
+
+  final timer = Timer(const Duration(milliseconds: 2400), remove);
   entry = OverlayEntry(
-    builder: (context) => Positioned(
-      left: 16,
-      right: 16,
-      bottom: bottom ?? 84 + max(12.0, MediaQuery.paddingOf(context).bottom),
-      child: IgnorePointer(
-        child: MabarToast(message: message, icon: icon),
-      ),
-    ),
+    builder: (context) {
+      final toast = MabarToast(
+        message: message,
+        icon: icon,
+        action: action == null
+            ? null
+            : (
+                label: action.label,
+                onTap: () {
+                  timer.cancel();
+                  remove();
+                  action.onTap();
+                },
+              ),
+      );
+      return Positioned(
+        left: 16,
+        right: 16,
+        bottom: bottom ?? 84 + max(12.0, MediaQuery.paddingOf(context).bottom),
+        child: action == null ? IgnorePointer(child: toast) : toast,
+      );
+    },
   );
   overlay.insert(entry);
-  Timer(const Duration(milliseconds: 2400), entry.remove);
 }
 
 /// Isi [showMabarToast]; publik supaya golden bisa merendernya tanpa overlay.
@@ -596,11 +631,10 @@ class MabarToast extends StatelessWidget {
   final String message;
   final IconData icon;
 
-  const MabarToast({
-    super.key,
-    required this.message,
-    this.icon = MabarIcons.check,
-  });
+  /// `.toast.act .tact`: tombol teks di baris kedua, rata kanan.
+  final ({String label, VoidCallback onTap})? action;
+
+  const MabarToast({super.key, required this.message, this.icon = MabarIcons.check, this.action});
 
   @override
   Widget build(BuildContext context) {
@@ -612,24 +646,58 @@ class MabarToast extends StatelessWidget {
   }
 
   Widget _content() {
+    final row = Row(
+      children: [
+        Icon(icon, size: MabarSize.iconInButton, color: MabarColors.ball),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(message, style: MabarType.body.copyWith(fontSize: 15, color: Colors.white)),
+        ),
+      ],
+    );
+    final action = this.action;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: MabarColors.ink,
-        borderRadius: BorderRadius.circular(MabarRadius.button),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, size: MabarSize.iconInButton, color: MabarColors.ball),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              message,
-              style: MabarType.body.copyWith(fontSize: 15, color: Colors.white),
+      // `.toast.act`: padding bawah 4, tombol 44 tinggi mengisi sisanya.
+      padding: EdgeInsets.fromLTRB(16, 14, 16, action == null ? 14 : 4),
+      decoration: BoxDecoration(color: MabarColors.ink, borderRadius: BorderRadius.circular(MabarRadius.button)),
+      child: action == null
+          ? row
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                row,
+                const SizedBox(height: 2),
+                // `.tact { margin-right: -10px }`: kotak tombol masuk 10 pt ke padding kanan toast.
+                Transform.translate(
+                  offset: const Offset(10, 0),
+                  child: Semantics(
+                    button: true,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: action.onTap,
+                      child: Container(
+                        height: 44,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        // `widthFactor` 1: selebar teks, bukan selebar toast.
+                        child: Center(
+                          widthFactor: 1,
+                          child: Text(
+                            action.label,
+                            maxLines: 1,
+                            style: MabarType.body.copyWith(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: MabarColors.ball,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ),
-        ],
-      ),
     );
   }
 }

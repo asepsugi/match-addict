@@ -10,6 +10,7 @@ import '../../models/models.dart';
 import '../schedule/schedule_fixed_screen.dart';
 import '../schedule/schedule_mixed_screen.dart';
 import '../schedule/tournament_controller.dart';
+import 'browser_page.dart';
 import 'live_view_controller.dart';
 import 'open_home.dart';
 
@@ -125,6 +126,34 @@ class LiveNoInternet extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// Link `#/host/…` tanpa internet (22.8b): status 12p; link tetap di address bar, jadi "Coba lagi" dan event `online`
+/// memuat ulang halaman dan boot mengulang GET-nya.
+class HostLinkOffline extends StatefulWidget {
+  const HostLinkOffline({super.key});
+
+  @override
+  State<HostLinkOffline> createState() => _HostLinkOfflineState();
+}
+
+class _HostLinkOfflineState extends State<HostLinkOffline> {
+  late final void Function() _unlisten;
+
+  @override
+  void initState() {
+    super.initState();
+    _unlisten = listenOnline(reloadPage);
+  }
+
+  @override
+  void dispose() {
+    _unlisten();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const LiveNoInternet(retrying: false, onRetry: reloadPage);
 }
 
 /// 12o: bola wordmark berputar sampai pengecekan pertama kembali (diam kalau animasi dimatikan).

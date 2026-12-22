@@ -413,6 +413,7 @@ class LiveRelay {
   static const _timeout = Duration(seconds: 15);
   static final _code = RegExp(r'^/live/([23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6})$', caseSensitive: false);
   static final _coHost = RegExp('^/co/([$liveAlphabet]{6})-([$liveAlphabet]{20})\$', caseSensitive: false);
+  static final _host = RegExp('^/host/([$liveAlphabet]{6})-([0-9a-f]{64})\$', caseSensitive: false);
 
   final Uri base;
   final http.Client _client;
@@ -433,6 +434,16 @@ class LiveRelay {
 
   /// PIN tidak pernah ada di link (keputusan 171).
   static String coHostLink(String code, String token) => '$viewerBase#/co/$code-$token';
+
+  /// Link pindah sesi host `#/host/K7M2QX-<H>` ("Buka di browser", 22.8b); `H` = token host 64 hex, dinormalkan ke huruf
+  /// kecil, kode ke huruf besar. Null = bukan link host atau bentuk salah.
+  static ({String code, String token})? hostIn(Uri page) {
+    final m = _host.firstMatch(page.fragment);
+    return m == null ? null : (code: m.group(1)!.toUpperCase(), token: m.group(2)!.toLowerCase());
+  }
+
+  /// Hanya dibuat saat "Buka di browser" diketuk, tidak pernah ditampilkan, dibagikan, atau di-QR (jebakan 22.13 #34).
+  static String hostLink(String code, String token) => '$viewerBase#/host/$code-$token';
 
   Uri _live([String? code, Map<String, String>? query, List<String> sub = const []]) =>
       base.replace(path: code == null ? '/live' : '/live/$code${sub.map((s) => '/$s').join()}', queryParameters: query);

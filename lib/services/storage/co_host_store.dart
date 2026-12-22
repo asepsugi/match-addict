@@ -45,6 +45,9 @@ class CoHostStore extends TournamentStore {
     return active == null || !active.tournament.isFinished;
   }
 
+  /// Sama dengan [ownHasRunning] untuk simpanan Hive biasa (browser luar link `#/host/…`, 22.8b).
+  static bool ownHasRunningIn(TournamentStore hive) => _running(hive);
+
   /// "Simpanan browser ini punya turnamen berjalan" (R13/R14 `active`, 22.8a langkah 1): slot aktif berisi turnamen
   /// yang belum diakhiri.
   /// Kunci `active` yang ada tapi tak terbaca dihitung berjalan (security #4): klaim tidak boleh menimpanya.
@@ -80,7 +83,16 @@ class CoHostStore extends TournamentStore {
     await reopen();
     final box = _box;
     if (box == null) return ClaimWrite.failed;
-    final hive = TournamentStore(box);
+    return writeClaimTo(TournamentStore(box), claimed: claimed, live: live);
+  }
+
+  /// Urutan tulis langkah 4.1–4.4 di [hive] (satu-satunya salinan): klaim serah di atas dan link `#/host/…` di browser
+  /// luar (22.8b, tanpa R17).
+  static Future<ClaimWrite> writeClaimTo(
+    TournamentStore hive, {
+    required ActiveTournament claimed,
+    required LiveSession live,
+  }) async {
     if (hive.hasClaimUndo) return ClaimWrite.failed;
     if (_running(hive)) return ClaimWrite.running;
     final own = hive.loadActive();
@@ -118,7 +130,11 @@ class CoHostStore extends TournamentStore {
   Future<void> confirmClaim(LiveSession live) async {
     final box = _box;
     if (box == null) throw StateError('box tertutup');
-    final hive = TournamentStore(box);
+    await confirmClaimTo(TournamentStore(box), live);
+  }
+
+  /// `live` tanpa `claim`, lalu `claimUndo` dihapus (juga link `#/host/…`, 22.8b).
+  static Future<void> confirmClaimTo(TournamentStore hive, LiveSession live) async {
     await hive.saveLive(live);
     await hive.clearClaimUndo();
   }

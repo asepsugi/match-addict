@@ -10,6 +10,7 @@ import 'package:match_addict/features/home/home_screen.dart';
 import 'package:match_addict/features/leaderboard/leaderboard_screen.dart';
 import 'package:match_addict/features/live/co_host_mode.dart';
 import 'package:match_addict/features/live/co_host_session.dart';
+import 'package:match_addict/features/live/handover.dart';
 import 'package:match_addict/features/live/live_host_controller.dart';
 import 'package:match_addict/features/live/schedule_tag.dart';
 import 'package:match_addict/features/live/shared_sync.dart';
@@ -18,6 +19,7 @@ import 'package:match_addict/features/schedule/schedule_mixed_screen.dart';
 import 'package:match_addict/features/schedule/tournament_controller.dart';
 import 'package:match_addict/models/models.dart';
 import 'package:match_addict/services/live/co_host.dart';
+import 'package:match_addict/services/live/in_app_browser.dart';
 import 'package:match_addict/services/live/live_relay.dart';
 import 'package:match_addict/services/storage/tournament_store.dart';
 
@@ -469,6 +471,98 @@ void main() {
       await pumpSchedule(tester, home(pending: false));
       expect(find.text('Mulai turnamen Padel'), findsOneWidget);
       expect(find.text('Lanjutkan'), findsOneWidget);
+    });
+  });
+
+  // "Buka di browser" (CH-16, logic.md 22.8b): toast host baru hasil serah di browser dalam-app (24be). Latar Jadwal
+  // bukan bagian CH-16, jadi golden membandingkan wilayah `.toast` saja (pola 24ag).
+  group('24be Buka di browser', () {
+    final opened = <String>[];
+    setUp(opened.clear);
+
+    List<Override> promoted(InAppBrowser browser) => [
+      ...asHost(slots: const [CoHostRef(slot: 2, id: 'c3d4')]),
+      coHostPromotedProvider.overrideWith((ref) => true),
+      inAppBrowserProvider.overrideWithValue(browser),
+      openExternalProvider.overrideWithValue(opened.add),
+    ];
+
+    testWidgets('24be WebView Android: toast "Sekarang host turnamen ini" + "Buka di browser" saat Jadwal dibuka', (
+      tester,
+    ) async {
+      await goldenRegion(tester, schedule(promoted(InAppBrowser.android)), '24be', hifiRect('24be', 'toast'));
+      expect(find.text('Sekarang host turnamen ini'), findsOneWidget);
+      expect(find.text('Buka di browser'), findsOneWidget);
+      expect(find.textContaining('#/host/'), findsNothing, reason: 'link tidak pernah ditampilkan');
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.text('Buka di browser'), findsNothing, reason: 'hilang setelah durasi toast biasa');
+    });
+
+    testWidgets('22.8b ketuk "Buka di browser" → intent:// dengan #/host/KODE-H, toast hilang', (tester) async {
+      await pumpSchedule(tester, schedule(promoted(InAppBrowser.android)));
+      expect(opened, isEmpty, reason: 'link baru dibuat saat diketuk');
+      await tester.tap(find.text('Buka di browser'));
+      await tester.pump();
+      expect(opened, ['intent://asepsugi.github.io/match-addict/#/host/K7M2QX-t#Intent;scheme=https;end']);
+      expect(find.text('Sekarang host turnamen ini'), findsNothing);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('keputusan 179: muncul lagi tiap Jadwal dibuka; iPhone dalam-app dan browser biasa tanpa toast', (
+      tester,
+    ) async {
+      await pumpSchedule(tester, schedule(promoted(InAppBrowser.android)));
+      expect(find.text('Buka di browser'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+      await pumpSchedule(tester, const SizedBox());
+      await pumpSchedule(tester, schedule(promoted(InAppBrowser.android)));
+      expect(find.text('Buka di browser'), findsOneWidget, reason: 'Jadwal dibuka lagi');
+      await tester.pump(const Duration(seconds: 3));
+      for (final browser in [InAppBrowser.ios, InAppBrowser.none]) {
+        await pumpSchedule(tester, const SizedBox());
+        await pumpSchedule(tester, schedule(promoted(browser)));
+        expect(find.text('Sekarang host turnamen ini'), findsNothing, reason: browser.name);
+      }
+    });
+
+    testWidgets('host biasa (bukan hasil serah) di WebView Android: tanpa toast', (tester) async {
+      await pumpSchedule(
+        tester,
+        schedule([
+          ...asHost(slots: const [CoHostRef(slot: 2, id: 'c3d4')]),
+          inAppBrowserProvider.overrideWithValue(InAppBrowser.android),
+        ]),
+      );
+      expect(find.text('Sekarang host turnamen ini'), findsNothing);
+    });
+
+    testWidgets('klaim selesai: toast 24bb tanpa tombol di browser biasa / iPhone, dengan tombol di WebView Android', (
+      tester,
+    ) async {
+      for (final (browser, button) in [
+        (InAppBrowser.none, false),
+        (InAppBrowser.ios, false),
+        (InAppBrowser.android, true),
+      ]) {
+        await pumpSchedule(tester, const SizedBox());
+        // Sebelum klaim: belum dipromosikan, tidak ada toast.
+        await pumpSchedule(
+          tester,
+          schedule([
+            ...asHost(slots: const [CoHostRef(slot: 2, id: 'c3d4')]),
+            inAppBrowserProvider.overrideWithValue(browser),
+            openExternalProvider.overrideWithValue(opened.add),
+          ]),
+        );
+        expect(find.text('Sekarang host turnamen ini'), findsNothing);
+        final c = ProviderScope.containerOf(tester.element(find.byType(ScheduleMixedScreen)));
+        c.read(coHostPromotedProvider.notifier).state = true;
+        c.read(claimedNoticeProvider.notifier).state++;
+        await tester.pump();
+        expect(find.text('Sekarang host turnamen ini'), findsOneWidget, reason: browser.name);
+        expect(find.text('Buka di browser'), button ? findsOneWidget : findsNothing, reason: browser.name);
+        await tester.pump(const Duration(seconds: 3));
+      }
     });
   });
 }

@@ -1202,4 +1202,140 @@ void main() {
       },
     );
   });
+
+  // Browser luar membuka link `#/host/KODE-H` dari "Buka di browser" di WebView Rina (logic.md 22.8b, CH-16).
+  group('browser luar (CH-16)', () {
+    /// 19O + serah ke Rina (WebView): H = token host Rina di Hive WebView.
+    Future<({_Designated rina, String h, String v84Id})> handedToRina(WidgetTester tester) async {
+      final rina = await _v84Rina(w, tester, _Idb());
+      final v84Id = w.host.c.read(lastFinishedProvider)!.tournament.id;
+      expect(await _run(tester, _handover(w).handOver(1)), HandoverResult.handedOver);
+      await w.settle(tester);
+      return (rina: rina, h: rina.hiveLive!.token, v84Id: v84Id);
+    }
+
+    Future<HostLinkBoot> open(WidgetTester tester, _Idb outer, String h, {NetMode net = NetMode.online}) => _run(
+      tester,
+      takeHostLink(TournamentStore(outer.open()), (Net(w.fake)..mode = net).relay, (code: garudaCode, token: h)),
+    );
+
+    /// Permintaan relay selain GET (R17 dan tulisan lain) sejak [from].
+    List<String> writesSince(int from) => w.fake.log.skip(from).where((l) => !l.startsWith('GET')).toList();
+
+    testWidgets('22.8b pindah link #/host/K7M2QX-<H> di browser kosong (online): active + live tertulis, tanpa R17', (
+      tester,
+    ) async {
+      final (:rina, :h, :v84Id) = await handedToRina(tester);
+      final rev = w.rev;
+      final from = w.fake.log.length;
+      final outer = _Idb();
+      expect(await open(tester, outer, h), HostLinkBoot.moved);
+      // Urutan tulis 22.8a langkah 4 (tanpa 4.2: browser kosong), lalu `live` tanpa `claim` dan `claimUndo` dihapus.
+      expect(outer.log, ['put claimUndo', 'put live', 'put active', 'put live', 'delete claimUndo']);
+      final store = TournamentStore(outer.open());
+      final live = store.loadLive()!;
+      expect(live.claim, isFalse);
+      expect(live.token, h);
+      expect(live.gen, w.fake.state(garudaCode)!.gen);
+      expect(live.coHosts.map((c) => c.slot), [2], reason: 'Budi tetap co-host');
+      expect(store.loadActive()!.tournament.id, v84Id);
+      expect(hostsLive(store, garudaCode), isTrue, reason: 'boot alamat biasa = host');
+      expect(writesSince(from), isEmpty, reason: 'kepemilikan dibuktikan hostKey, tanpa R17');
+      expect(w.rev, rev);
+      // WebView asal tidak melepas apa pun.
+      expect(rina.hiveLive!.token, h);
+      expect(rina.phone.session!.token, h);
+      expect(rina.phone.active!.tournament.id, v84Id);
+      w.dispose();
+    });
+
+    testWidgets(
+      '22.8b pindah browser dengan turnamen sendiri yang sudah diakhiri: turnamen itu jadi turnamen terakhir',
+      (tester) async {
+        final (rina: _, :h, :v84Id) = await handedToRina(tester);
+        final outer = _rinaIdb();
+        final ownId = _idOf(outer.data['active']!);
+        expect(await open(tester, outer, h), HostLinkBoot.moved);
+        expect(outer.log, [
+          'put claimUndo',
+          'put lastFinished',
+          'put live',
+          'put active',
+          'put live',
+          'delete claimUndo',
+        ]);
+        final store = TournamentStore(outer.open());
+        expect(store.loadActive()!.tournament.id, v84Id);
+        expect(store.loadLastFinished()!.tournament.id, ownId);
+        w.dispose();
+      },
+    );
+
+    testWidgets('22.8b pindah H salah → alamat biasa tanpa tulisan', (tester) async {
+      final (rina: _, :h, v84Id: _) = await handedToRina(tester);
+      final outer = _rinaIdb();
+      final original = Map.of(outer.data);
+      expect(await open(tester, outer, sha256Hex('bukan $h')), HostLinkBoot.refused);
+      expect(outer.log, isEmpty);
+      expect(outer.data, original);
+      w.dispose();
+    });
+
+    testWidgets('22.8b pindah live tidak ditemukan (404) → alamat biasa tanpa tulisan', (tester) async {
+      final (rina: _, :h, v84Id: _) = await handedToRina(tester);
+      final outer = _Idb();
+      final r = takeHostLink(TournamentStore(outer.open()), Net(w.fake).relay, (code: 'ZZZZZZ', token: h));
+      expect(await _run(tester, r), HostLinkBoot.refused);
+      expect(outer.log, isEmpty);
+      w.dispose();
+    });
+
+    testWidgets('22.8b pindah slot aktif berjalan → tanpa tulisan, tanpa GET', (tester) async {
+      final (rina: _, :h, v84Id: _) = await handedToRina(tester);
+      final outer = _Idb()..data['active'] = _rinaOwn(finished: false);
+      final original = Map.of(outer.data);
+      final from = w.fake.log.length;
+      expect(await open(tester, outer, h), HostLinkBoot.running);
+      expect(outer.log, isEmpty);
+      expect(outer.data, original);
+      expect(w.fake.log.length, from);
+      w.dispose();
+    });
+
+    testWidgets('22.8b pindah offline → coba lagi tanpa tulisan; online → pindah', (tester) async {
+      final (rina: _, :h, v84Id: _) = await handedToRina(tester);
+      final outer = _Idb();
+      expect(await open(tester, outer, h, net: NetMode.offline), HostLinkBoot.offline);
+      expect(await open(tester, outer, h, net: NetMode.stall), HostLinkBoot.offline, reason: 'batas tunggu 5 detik');
+      // Batas tunggu klien relay (15 detik) untuk GET yang macet habis dulu.
+      await tester.pump(const Duration(seconds: 15));
+      expect(outer.log, isEmpty);
+      expect(await open(tester, outer, h), HostLinkBoot.moved, reason: 'link tetap di address bar, boot mengulang');
+      w.dispose();
+    });
+
+    testWidgets('22.8b pindah gen beda (sesi lama browser ini untuk kode yang sama) → tanpa tulisan', (tester) async {
+      final (rina: _, :h, v84Id: _) = await handedToRina(tester);
+      final stale = LiveSession(tournamentId: 'x', code: garudaCode, token: sha256Hex('lama'), gen: '0123456789abcdef');
+      final outer = _Idb()..data['live'] = jsonEncode(stale.toJson());
+      expect(w.fake.state(garudaCode)!.gen, isNot(stale.gen));
+      expect(await open(tester, outer, h), HostLinkBoot.refused);
+      expect(outer.log, isEmpty);
+      w.dispose();
+    });
+
+    testWidgets('22.8b pindah klaim lama belum diputuskan (claimUndo) atau simpanan tidak terbuka → tanpa tulisan', (
+      tester,
+    ) async {
+      final (rina: _, :h, v84Id: _) = await handedToRina(tester);
+      final outer = _Idb()..data['claimUndo'] = '{}';
+      expect(await open(tester, outer, h), HostLinkBoot.refused);
+      expect(outer.log, isEmpty);
+      expect(
+        await _run(tester, takeHostLink(null, Net(w.fake).relay, (code: garudaCode, token: h))),
+        HostLinkBoot.refused,
+      );
+      w.dispose();
+    });
+  });
 }
