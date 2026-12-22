@@ -124,7 +124,7 @@ Komponen: `MabarAppBar`, `MabarButton`, `MabarIconButton`, `MabarActionBar`, `Ma
 Komponen: `MabarAppBar`, `MabarButton`, `MabarIconButton`, `MabarActionBar`, `RoundTabs`, `MatchScoreRow`, `MabarMenu`
 
 - Titik masuk ubah format di fase grup (GP8): menu ⋯ Jadwal → "Format playoff" → sheet 23n. Item ada di fase grup dan fase playoff selama turnamen belum diakhiri; setelah diakhiri item hilang (bersama Akhiri turnamen).
-- Urutan: Live score, Format playoff, garis, Akhiri turnamen (pola 06d). Ikon trofi sama dengan tombol Buat bagan.
+- Urutan: Live score, Co-host, Format playoff, garis, Akhiri turnamen (pola 06d). Ikon trofi sama dengan tombol Buat bagan.
 
 ## 23n · Sheet Playoff · dari Jadwal · fase grup
 

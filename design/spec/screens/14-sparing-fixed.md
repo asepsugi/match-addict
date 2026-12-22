@@ -97,7 +97,7 @@ Komponen: `MabarAppBar`, `MabarButton`, `MabarIconButton`, `MabarActionBar`, `Ma
 
 Komponen: `MabarAppBar`, `MabarButton`, `MabarIconButton`, `MabarActionBar`, `MabarGroup / MabarRow`, `MabarGroupHeader`, `RoundTabs`, `MatchScoreRow`, `RestingList`, `MabarMenu`, `ClubScore`
 
-- Latar = 13k. Isi menu sama dengan Fixed biasa (06d): Live score, lalu Akhiri turnamen. Tidak ada item khusus sparing.
+- Latar = 13k. Isi menu sama dengan Fixed biasa (06d): Live score, Co-host, lalu Akhiri turnamen. Tidak ada item khusus sparing.
 
 ## 14k · Dialog · akhiri turnamen sparing
 

@@ -43,7 +43,7 @@ Komponen: `MabarAppBar`, `MabarButton`, `MabarIconButton`, `MabarActionBar`, `Ma
 
 Komponen: `MabarAppBar`, `MabarButton`, `MabarIconButton`, `MabarActionBar`, `MabarGroup / MabarRow`, `MabarGroupHeader`, `RoundTabs`, `MatchScoreRow`, `RestingList`, `MabarMenu`
 
-- Ikon ⋯ sekarang berfungsi (dulu cuma hiasan). Isi menu Fixed: "Live score" → dialog 12b / sheet 12c, lalu garis dan "Akhiri turnamen" → dialog 06e.
+- Ikon ⋯ sekarang berfungsi (dulu cuma hiasan). Isi menu Fixed: "Live score" → dialog 12b / sheet 12c, "Co-host" → dialog 24b / sheet 24i, lalu garis dan "Akhiri turnamen" → dialog 06e.
 - Setelah diakhiri, "Akhiri turnamen" tidak tampil lagi; Live score tetap (12f).
 
 ## 06e · Dialog · akhiri turnamen
