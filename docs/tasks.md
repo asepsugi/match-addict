@@ -1,4 +1,9 @@
-# Task — 3.11.0 Co-host (MINOR) — FASE KODE: gelombang 0–4b selesai (2026-12-13), berikutnya CH-8 ‖ CH-9 ‖ CH-10
+# Task — 3.11.0 Co-host (MINOR) — FASE KODE: gelombang 0–5 selesai (branch `co-host-gel5`), berikutnya CH-16 → CH-11 → CH-12
+
+**Titik henti 2026-12-22:** gelombang 5 (CH-8/9/10/14) selesai di `co-host-gel5`, belum merge/push. 7 golden menu ⋯ lama
+beres: item Co-host masuk frame 06d 06i 12a 14j 15g 16d 23m (host 2026-12-22, dbaef15, hi-fi v122). Suite lengkap lolos
+kecuali test waktu `tournament_limits_test` "semua batas sekaligus … < 1 detik" yang sesekali meleset saat suite penuh
+(lolos sendiri). Berikutnya CH-16 (opus, review security wajib), lalu CH-11, CH-12.
 
 Pemilik: main session. Produk: PRD §19 (C1–C14, tabel 19.2, 19.3, 19.3a, 19.4 a–o, contoh 19A–19Q, AC-CH1–AC-CH30),
 keputusan 163–178, hi-fi 24a–24aj (spec layar `design/spec/screens/24-co-host-3-11-0.md`); frame keputusan 169–176
