@@ -90,9 +90,13 @@ data: `docs/data.md` → Co-host. Verdict: **aman dikodekan dengan syarat C1, C2
 | C12 | Rendah | Pemegang link yang sengaja salah PIN 5 kali mematikan link beserta sesi co-host aktif (DoS satu slot) | Keputusan 178 (2): host Cabut → Undang |
 | C13 | Rendah | Co-host yang ditunjuk bisa mengklaim dengan hash tanpa preimage → live tanpa host sampai TTL 3 hari | Penerima dipilih host. Dampak: HP host lama sudah melepas turnamen; tidak ada yang bisa mengundang/mencabut sampai TTL; salinan tetap di relay dan HP penerima. Diterima |
 | C14 | Rendah | Host baru di `SFSafariViewController` (iOS, UA sama dengan Safari) tidak terdeteksi sebagai browser dalam-app → tanpa "Buka di browser"; wadahnya terpisah dari Safari | Belum diverifikasi (CH-17); logic.md 22.11 Q-5 |
+| C15 | Rendah | S16: token host `H` di URL `intent://…#/host/KODE-H` diserahkan ke OS dan tersimpan di riwayat Chrome (+ sinkronisasi akun; `location.replace` hanya menghapus back-stack). Tanpa PIN, berlaku selama live hidup | Dibuat hanya saat tombol diketuk, tidak ditampilkan/di-log/disimpan, fragment tidak terkirim ke server, `replace` segera (review CH-16 2026-12-22) |
+| C16 | Info | App pemilik WebView (Instagram) melihat URL `intent://` berisi `H`; intent tanpa `package=` jatuh ke browser bawaan, Android ≤ 11 bisa menampilkan pemilih app | Bukan eksposur baru: app itu sudah bisa membaca simpanan WebView |
+| C17 | Rendah | S16-a: link `#/host/` buatan pihak lain langsung menulis Hive tanpa konfirmasi (turnamen terakhir tergeser, sesi live tertimpa). `hostKey` 8 hex = cek konsistensi, bukan autentikasi | Keputusan 181: diterima; dampak hanya di HP pembuka, relay memeriksa SHA-256 penuh. Dialog konfirmasi boleh menyusul (PATCH) |
+| C18 | Rendah | S16-b: WebView yang tidak menangani `intent://` menampilkan halaman galat berisi URL + `H` | Keputusan 180: tombol hanya untuk app yang terbukti di uji HP (Instagram); perbaikan kode menyusul (CH-16b) |
 
-**Belum direview** (wajib sebelum merge task terkait): S16 — token host di URL `#/host/KODE-H` untuk "Buka di browser"
-(logic.md 22.8b, CH-16): link diserahkan ke OS dan tersimpan di riwayat browser luar, tanpa PIN.
+WebView asal dan browser luar sama-sama host dengan token yang sama (keputusan 178 (3)/179), dilindungi `If-Match`.
+
 
 ### Dependensi `qr` (syarat vetting)
 

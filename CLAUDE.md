@@ -146,7 +146,8 @@ Logika, provider, persistensi, dan platform di `docs/` berlaku; tampilan mengiku
   `docs/tasks.md` atas.
 - 3.11.0 (MINOR) Co-host (HP kedua isi skor/WO/Buat round lewat relay, tanpa login, maks 2): PRD §19 + keputusan
   163–179 (2026-12-10), hi-fi 24a–24bd (v118); spec `logic.md` §22 + task CH-n. Revisi 169–177 (wewenang diperluas,
-  PIN, serah host) di PRD/hi-fi/spec; berikutnya security + dba review spec, lalu kode (task CH-0–CH-14).
+  PIN, serah host) di PRD/hi-fi/spec; kode gelombang 0–5 + CH-16 selesai di branch `co-host-gel5` (keputusan 180–183
+  2026-12-22: tindak lanjut CH-16b), berikutnya CH-16b → CH-11 → CH-12 — titik henti di kepala `docs/tasks.md`.
 
 ## Area docs
 

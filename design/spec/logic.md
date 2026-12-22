@@ -3700,7 +3700,8 @@ bentrok, satu serah):
 - **S14. Batas ukuran turnamen** (security #3, 22.5.4) sebagai "rusak" di codec, satu validator.
 - **S15. `tokenHash` R17** (security #4): `^[0-9a-f]{64}$` dan prefiks ≠ `hostKey` sekarang. Hash tanpa preimage (co-host
   jahat yang ditunjuk) tetap bisa membuat live tanpa host sampai TTL: diterima (penerima memang dipilih host).
-- **S16. Token host di URL "Buka di browser"** (22.8b): baru, belum direview; wajib review security sebelum CH-16 merge.
+- **S16. Token host di URL "Buka di browser"** (22.8b): direview 2026-12-22 (Approve), risiko diterima C15–C18 di
+  `docs/security.md`; keputusan 180–183 → task CH-16b.
 - **S17. Origin bersama** (security #11): `asepsugi.github.io` dipakai semua proyek Pages host; skrip di repo Pages
   lain bisa membaca IndexedDB app (sejak 2.5.0). Jangan taruh konten tak tepercaya di origin itu.
 

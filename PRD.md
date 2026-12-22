@@ -1250,6 +1250,18 @@ Pertanyaan terbuka:
      browser dalam-app, toast "Sekarang host turnamen ini" dengan tombol "Buka di browser" muncul lagi setiap kali Jadwal
      dibuka (24be); kalau uji perangkat (CH-17) membuktikan iPhone tidak bisa membuka browser luar dari browser
      dalam-app, tombol tidak ditampilkan di sana, tanpa teks tambahan (Q-5 spec).
+180. **"Buka di browser" hanya app yang terbukti** (2026-12-22, host: "setuju semua rekomendasi"; review CH-16 S16-b):
+     tombol hanya tampil di browser dalam-app Android yang terbukti bisa membuka browser luar lewat uji HP (sekarang
+     Instagram); WebView Android lain tanpa tombol sampai diuji, supaya halaman galat tidak menampilkan link berisi token.
+181. **Link host pihak lain tanpa konfirmasi = risiko diterima** (2026-12-22, review CH-16 S16-a): link `#/host/` yang
+     valid langsung dipindahkan ke browser yang tidak sedang menjalankan turnamen, tanpa dialog. Dampak hanya di HP yang
+     membuka link (relay tetap memeriksa token penuh). Dialog konfirmasi "Pindahkan '<nama turnamen>' ke browser ini?"
+     boleh menyusul di PATCH (butuh frame).
+182. **Toast + tombol "Buka di browser" bertahan setelah muat ulang** (2026-12-22): keputusan 179 mencakup browser
+     dalam-app yang dimuat ulang; app menyimpan penanda bahwa turnamen aktif hasil serah, toast + tombol tetap muncul
+     setiap Jadwal dibuka selama turnamen itu masih di browser dalam-app.
+183. **Link host di browser yang sedang menjalankan turnamen lain** (2026-12-22): tidak menulis apa pun, buka alamat
+     biasa + satu toast fakta (teks dan frame dibuat designer, lalu direview host).
 ---
 
 ## 11. Jawaban User (Dasar Keputusan)
