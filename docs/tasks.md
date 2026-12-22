@@ -1,4 +1,11 @@
-# Task — 3.11.0 Co-host (MINOR) — FASE KODE: gelombang 0–6 (CH-11) selesai (branch `co-host-gel5`), berikutnya CH-12
+# Task — 3.11.0 Co-host (MINOR) — RILIS 2026-12-22, live
+
+**Titik henti 2026-12-22 (CH-12, rilis):** relay produksi dideploy dulu (version 5e1d5e89), smoke produksi 148/148
+(SEC-1…SEC-7, host 3.10 tanpa `If-Match` tetap 204; uji chunked di smoke dipaksa HTTP/1.1 karena curl HTTP/2 menulis
+bingkai chunked ke isi). Merge `co-host-gel5` → `main` (6eecb3c), web 3.11.0+29 live (504361d). CI Linux: golden menu
+24av/24w selisih antialias 2,3% → batas 3% untuk dua frame itu. Test 19J kini relatif ke `appVersion`. **Sisa (host):**
+uji 3 HP di lapangan termasuk serah ke iPhone Safari, toast 24bf dari Instagram Android, AC-CH16 versi beda.
+
 
 **Titik henti 2026-12-22 (CH-11):** `test/services/co_host_flow_test.dart` (qa sonnet): 18 lolos (AC-CH14 ×11,
 AC-CH14a ×6, 19L), tanpa bug produk; `encode` dibandingkan dengan uuid dinormalkan, R7 19L hanya dicek aturannya
