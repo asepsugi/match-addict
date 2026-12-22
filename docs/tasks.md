@@ -1,5 +1,10 @@
 # Task — 3.11.0 Co-host (MINOR) — RILIS 2026-12-22, live
 
+**Berikutnya (sesi baru, keputusan host 2026-12-22): Monetisasi.** Belum ada spec. Mulai dari memory
+`monetisasi-rencana.md` + PRD §9 Backlog: bahas poin terbuka dengan host dulu (fitur terkunci, uji coba, Live Score sisi
+penonton, Mexicano, cache status langganan, pembayaran Midtrans/QRIS vs Play Billing — riset harga 2026-11-12 perlu dicek
+ulang), lalu product-manager menyusun PRD bagian monetisasi → hi-fi → tech-lead (spec + ADR Firebase) → security.
+
 **Titik henti 2026-12-22 (CH-12, rilis):** relay produksi dideploy dulu (version 5e1d5e89), smoke produksi 148/148
 (SEC-1…SEC-7, host 3.10 tanpa `If-Match` tetap 204; uji chunked di smoke dipaksa HTTP/1.1 karena curl HTTP/2 menulis
 bingkai chunked ke isi). Merge `co-host-gel5` → `main` (6eecb3c), web 3.11.0+29 live (504361d). CI Linux: golden menu
