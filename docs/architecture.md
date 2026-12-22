@@ -250,6 +250,19 @@ turunan dari match.
   fixture `score_reset_fixture.dart`, ⌫ di `score_format_test.dart`, controller di
   `test/features/schedule/score_reset_controller_test.dart` (satu `state =`, tersimpan, ditolak tanpa perubahan).
 
+## Co-host (3.11.0)
+
+- **Gerbang `_commit`** (`TournamentController`, logic.md 22.4): setiap mutator mengembalikan `Future<CommitResult>`
+  dan berakhir di `_commit(next, CommitAction)`, bukan `state =` langsung. Mode sendiri: `state =` sinkron
+  (`SynchronousFuture`), auto-save + live ikut seperti dulu. Mode bersama (ada co-host): tulisan `If-Match` lewat
+  `SharedSyncController`; 412 → `ConflictOutcome` (skor di match yang sama ditolak, lainnya diterapkan ulang di atas
+  versi terbaru). Layar hanya `await` mutator dan menampilkan hasil (`commit_feedback.dart`); tidak ada panggilan relay
+  dari widget.
+- Adopsi data HP lain: `adoptRemote` (lewat `state =` supaya `_configOwner` mencatat config hasil decode), turnamen
+  slot terakhir: `adoptArchived`; pelepasan setelah serah: `release` (live di-null-kan dulu, baru turnamen dihapus).
+- Batas ukuran = rusak (`TournamentLimits`, dipakai `decode` + `canEncode`, 22.5.4).
+- Rincian protokol + file: `docs/live.md` → Co-host; data: `docs/data.md` → Co-host.
+
 ## Ranking & klasemen
 
 - `ranking/ranking_calculator.dart` — tiga metode (`RankingMethod`): Win %, **Total Point** (`totalPoint` = `gamesWon`

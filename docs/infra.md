@@ -120,7 +120,7 @@ localStorage + IndexedDB per wadah, untuk melihat simpanan mana yang sama.
 | Link dari WhatsApp iOS | sama persis dengan Safari | Safari tab (WhatsApp membuka Safari asli, "◀ WhatsApp" di kiri atas) | false | tidak perlu |
 | Instagram iOS | `… Mobile/24B156 Instagram 458 (iPhone17,3; iOS 27_2_1 …; IABMV/1) Safari/604.1` (tanpa `Version/`) | **sendiri** | false | `x-safari-https://` **mati** |
 
-Akibat untuk Co-host (logic.md 22.8b, CH-16): tombol "Buka di browser" hanya di Instagram Android (dan WebView
-Android lain ber-`; wv`); iPhone dalam-app tanpa tombol (keputusan 179, terbukti). WhatsApp tidak butuh tombol di
+Akibat untuk Co-host (logic.md 22.8b, CH-16): tombol "Buka di browser" hanya di Instagram Android (keputusan 180;
+WebView Android lain tanpa tombol); iPhone dalam-app tanpa tombol (keputusan 179, terbukti). WhatsApp tidak butuh tombol di
 kedua OS. Di iOS, Layar Utama dan Safari tab tidak berbagi simpanan: turnamen yang diterima di Safari tidak terlihat
 dari ikon Layar Utama (dan sebaliknya). `persist()` hanya true setelah dipasang ke layar utama; di tab biasa false.

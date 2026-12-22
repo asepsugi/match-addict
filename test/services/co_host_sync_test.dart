@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:match_addict/core/app_version.dart';
 import 'package:match_addict/features/live/live_host_controller.dart';
 import 'package:match_addict/features/live/live_view_controller.dart';
 import 'package:match_addict/features/live/shared_sync.dart';
@@ -343,9 +344,13 @@ void main() {
   });
 
   testWidgets('AC-CH16 19J: MAJOR.MINOR beda → versionMismatch; PATCH beda → bisa; R7 409 version', (tester) async {
-    await w.startShared(tester, rinaVersion: '3.11.0', budiVersion: '3.10.1');
+    // Versi relatif ke `appVersion` (host) supaya test tidak patah tiap rilis.
+    final parts = appVersion.split('.').map(int.parse).toList();
+    final otherMinor = '${parts[0]}.${parts[1] + 1}.0';
+    final otherPatch = '${parts[0]}.${parts[1]}.${parts[2] + 1}';
+    await w.startShared(tester, rinaVersion: otherMinor, budiVersion: otherPatch);
     expect(w.rina!.view!.status, SyncStatus.versionMismatch);
-    expect(w.rina!.view!.hostApp, '3.10.0');
+    expect(w.rina!.view!.hostApp, appVersion);
     expect(w.budi!.view!.status, SyncStatus.live);
     expect(await w.budi!.ctl.submitScore(w.budi!.match('Court 1').id, _s129), CommitResult.saved);
 
@@ -354,7 +359,7 @@ void main() {
     final ok = await w.setup.write(
       garudaCode,
       s.token,
-      _edit(w.relayPayload, (d) => d['appVersion'] = '3.11.0'),
+      _edit(w.relayPayload, (d) => d['appVersion'] = otherMinor),
       ifMatch: w.rev,
     );
     expect(ok, isA<LiveOk>());

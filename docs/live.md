@@ -8,11 +8,8 @@ Host membagikan link `asepsugi.github.io/match-addict/#/live/KODE`; pemain lain 
 browser, baca saja, Fixed dan Mixed. Preview link WhatsApp generik "Mabar": GitHub Pages statis, tidak bisa OG tag per
 turnamen.
 
-**Co-host 3.11.0 (rencana, belum ada kode):** protokol relay baru (token co-host + PIN 4 angka dengan 5 percobaan per
-link, sesi tab di `sessionStorage`, `If-Match`/`rev`, takeover, Keluar & mulai baru, serah host dua tahap dengan batas
-20 detik), gerbang `_commit`, cek sempit data co-host di HP host, dan `SharedSyncController` ditulis di
-`design/spec/logic.md` §22 (keputusan 163–176); task CH-n di `docs/tasks.md`. Bagian di bawah ini tetap menggambarkan
-3.10 sampai CH-12 memperbaruinya.
+**Co-host 3.11.0** (keputusan 163–184, spec `design/spec/logic.md` §22, bagian "Co-host" di bawah). Tanpa co-host,
+perilaku host sama persis dengan 3.10 (AC-CH1).
 
 ## Relay
 
@@ -46,7 +43,24 @@ link, sesi tab di `sessionStorage`, `If-Match`/`rev`, takeover, Keluar & mulai b
 - Mixed: mengetuk tab round terakhir menyimpan `null`, jadi penonton yang mengikuti round terakhir ikut pindah saat
   round baru muncul. ⋯ Fixed setelah diakhiri tetap aktif (menunya berisi Live score).
 
+## Co-host (3.11.0)
+
+- Relay R1–R18 (tabel 22.3): token co-host per slot (maks 2) + PIN 4 angka (5 salah → link mati), sesi tab `S` 24 jam
+  di relay, `If-Match`/`rev` + amplop 412, takeover, serah host dua tahap (`handover` 20 detik, klaim R17), `gen` per
+  DO. Daftar rute tetap di Worker **dan** DO; semua handler DO atomik (get → cek → satu `put`); body terbatas,
+  `Cache-Control: no-store`. Smoke `relay/smoke.sh` memuat semua baris relay 22.12 + SEC-1…SEC-7.
+- App: semua mutasi turnamen lewat `_commit` (`tournament_controller.dart`, 22.4) — mode sendiri sinkron seperti 3.10,
+  mode bersama menulis lewat `SharedSyncController` (`features/live/shared_sync.dart`; cek sempit `RemoteCheck` di HP
+  host, adopsi lewat `adoptRemote`). Co-host: rute `#/co/KODE-T`, `CoHostSession` (PIN, sesi `sessionStorage`
+  `mabar.cohost.<KODE>`), Hive hanya lewat `CoHostStore` (baca saja sampai klaim). Serah: `HandoverController`
+  (`features/live/handover.dart`), urutan simpan 22.8a, `claimUndo`. "Buka di browser" (Instagram Android saja) =
+  link `#/host/` dibuat saat diketuk (`open_external*.dart`, `services/live/in_app_browser.dart`).
+- Aturan murni (`CoHostRules`, `RemoteCheck`, `HandoverRules`, `ConflictOutcome`): `lib/services/live/co_host.dart`.
+- Jebakan: `logic.md` 22.13 (35 butir). Hasil uji web dua origin: kepala `docs/tasks.md` (CH-11).
+
 ## Test
 
 `test/services/live_score_test.dart` (relay tiruan `FakeRelay` di atas `MockClient`; timer lewat `testWidgets`),
 golden `test/hifi/screens/live_test.dart` (+ 12f/12i di `jadwal_fixed_test.dart`, fixture `live_fixture.dart`).
+Co-host: `test/services/fake_relay.dart` (R1–R18), `live_relay_test.dart`, `co_host_rules_test.dart`,
+`remote_check_property_test.dart`, `co_host_handover_test.dart`, `co_host_flow_test.dart` (AC-CH14/14a, 19L), golden 24*.

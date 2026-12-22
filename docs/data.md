@@ -602,7 +602,7 @@ Object, belum diverifikasi di sini). Komentar "30 pemain" di `relay/src/index.js
 
 ## Co-host (3.11.0, MINOR)
 
-Rencana: `design/spec/logic.md` §22 (22.5.4 batas ukuran, 22.6 data, 22.7 mode co-host, 22.8a serah), task CH-0b dan
+Dikodekan di 3.11.0 (CH-0b…CH-16b, 2026-12-22); bagian ini ditulis sebelum kode dan tetap berlaku. Spec: `design/spec/logic.md` §22 (22.5.4 batas ukuran, 22.6 data, 22.7 mode co-host, 22.8a serah), task CH-0b dan
 CH-1…CH-17 di `docs/tasks.md`. Ditulis dba 2026-12-10 sebelum kode; usulan dba (a)–(e) **diterima tech-lead 2026-12-10 dan
 sudah masuk spec** (22.6, 22.8a), jadi tidak ada lagi yang bertanda usulan di bagian ini, kecuali yang ditulis eksplisit
 sebagai usulan perubahan spec di "Batas ukuran 22.5.4". Belum ada kode: diverifikasi dengan membaca

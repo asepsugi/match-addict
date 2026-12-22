@@ -34,8 +34,9 @@ dan kata "mabar" sebagai istilah (main bareng) di teks maupun contoh nama turnam
 - Frame yang bertentangan dengan catatannya: berhenti dan tanya host, jangan memilih sendiri.
 - Jangan klaim layar sudah sesuai tanpa golden lolos (`expectMatchesHifi`, `docs/ui-v2.md`).
 - Logika domain hanya di `lib/services/**` (wajib test), tidak diduplikasi di widget.
-- **Jangan** menambah pemanggilan `saveActive` manual di mutator baru, dan **jangan** memanggil kirim live manual: semua
-  mutasi berakhir di `state =`, auto-save dan live ikut dari situ.
+- **Jangan** menambah pemanggilan `saveActive` manual di mutator baru, dan **jangan** memanggil kirim live/relay manual:
+  sejak 3.11.0 semua mutasi turnamen berakhir di `_commit` (`Future<CommitResult>`, logic.md 22.4); auto-save, live,
+  dan tulisan co-host ikut dari situ. Layar hanya `await` mutator.
 - Format: `dart format` memakai lebar 120 dari `analysis_options.yaml`. Kode lama belum seluruhnya terformat, jadi format
   hanya file baru atau hunk sendiri, jangan seluruh repo/file lama (bikin diff liar dan bentrok antar branch).
 - Konvensi: komentar seperlunya dan dalam bahasa Indonesia, menjelaskan *kenapa*. Nama komponen merujuk kelas CSS
@@ -97,7 +98,7 @@ Klasemen ikut format skor (Race to/Best of → Win %, Americano → Total Point)
 Konfigurasi diringkas (pengaturan terakhir per olahraga); 3.5.0 (MINOR) = tukar pemain Mixed (ikon di baris match); 3.6.0 (MINOR) = poster podium Bagikan Ringkas; 3.6.1 (PATCH) = kontras tema hijau/jingga/teal (keputusan 75) + decode
 sparing menolak id pemain duplikat; 3.7.0 (MINOR) = poster Lengkap arah B "Podium mini"; 3.7.1 (PATCH) = lantai poster
 lapangan utuh (keputusan 91) + ukuran/perataan poster (keputusan 92); 3.8.0 (MINOR) = Grup + Gugur (Fixed); 3.8.1 (PATCH) = review UX hi-fi (kontras, area ketuk 48 + Semantics, teks); 3.9.0 (MINOR) = Kosongkan skor / Hapus
-WO + Point % + "Group - Playoff". 3.9.1 (PATCH) = label "Gugur" → "Playoff" + caption Bagikan > 1024 dipendekkan (keputusan 133–134). 3.10.0 (MINOR) = Group - Playoff fleksibel (2/3/4 grup, wildcard, GU9) + batas 32 + nama satu baris + skala teks ≤ 1,3.
+WO + Point % + "Group - Playoff". 3.9.1 (PATCH) = label "Gugur" → "Playoff" + caption Bagikan > 1024 dipendekkan (keputusan 133–134). 3.10.0 (MINOR) = Group - Playoff fleksibel (2/3/4 grup, wildcard, GU9) + batas 32 + nama satu baris + skala teks ≤ 1,3. 3.11.0 (MINOR) = Co-host (HP kedua lewat relay, PIN, serah host).
 
 ## Status
 
@@ -145,9 +146,9 @@ Logika, provider, persistensi, dan platform di `docs/` berlaku; tampilan mengiku
   Gelombang 0–6 selesai (A15-3 skala teks ≤ 1,3 eaad62d, hi-fi v115); rilis 3.10.0+28 live 2026-11-24 (9b619f4). Sisa: uji 3 grup + wildcard dan skala teks besar di HP (host) —
   `docs/tasks.md` atas.
 - 3.11.0 (MINOR) Co-host (HP kedua isi skor/WO/Buat round lewat relay, tanpa login, maks 2): PRD §19 + keputusan
-  163–179 (2026-12-10), hi-fi 24a–24bd (v118); spec `logic.md` §22 + task CH-n. Revisi 169–177 (wewenang diperluas,
-  PIN, serah host) di PRD/hi-fi/spec; kode gelombang 0–5 + CH-16 selesai di branch `co-host-gel5` (keputusan 180–183
-  2026-12-22: tindak lanjut CH-16b), berikutnya CH-16b → CH-11 → CH-12 — titik henti di kepala `docs/tasks.md`.
+  163–184, hi-fi 24a–24bf (v123); spec `logic.md` §22 + task CH-n; kode CH-0…CH-17 selesai di branch `co-host-gel5`,
+  rilis CH-12 3.11.0+29 (relay dideploy dulu) — `docs/live.md` → Co-host. Sisa: uji 3 HP di lapangan termasuk serah ke
+  iPhone Safari (host).
 
 ## Area docs
 
@@ -156,7 +157,7 @@ Logika, provider, persistensi, dan platform di `docs/` berlaku; tampilan mengiku
 | `docs/architecture.md` | mengubah `lib/services/**`, model, provider, aturan jadwal/skor/ranking | tech-lead |
 | `docs/ui-v2.md` | mengubah layar, komponen, tema, painter, poster, golden, atau render ulang frame | tech-lead |
 | `docs/data.md` | mengubah simpanan/codec, `schemaVersion`, resume, Lanjutkan turnamen, slot aktif | dba |
-| `docs/live.md` | menyentuh live score: `relay/`, `services/live/`, `features/live/` | tech-lead (deploy relay: tech-infra) |
+| `docs/live.md` | menyentuh live score/co-host: `relay/`, `services/live/`, `features/live/` | tech-lead (deploy relay: tech-infra) |
 | `docs/infra.md` | platform, build web, service worker, deploy, ikon app, toolchain | tech-infra |
 | `docs/security.md` | menyentuh decode simpanan/payload, live/relay, atau menambah dependensi | security (ditulis main session) |
 | `docs/tasks.md` | mengerjakan atau mereview task fitur (sekarang: 3.9.0 Kosongkan skor, KS-n; 3.8.1 UX-n selesai) | tech-lead |
@@ -172,5 +173,8 @@ Logika, provider, persistensi, dan platform di `docs/` berlaku; tampilan mengiku
   letak dari render tanpa itu.
 - Mutasi skor/WO gugur: `flipCheck` sebelum mutasi, lalu `KnockoutBracket.resolve` di `state =` yang sama.
   `MatchGame.copyWith`/`TournamentConfig.copyWith` wajib membawa `phase`/`groupKnockout`, kalau tidak jadi match biasa.
+- Co-host (logic.md 22.13): mode sendiri `_commit` wajib sinkron; adopsi data remote lewat `adoptRemote` (`state =`),
+  bukan field privat; tidak ada `sharedSync`/relay dari widget; serah: null-kan live dulu baru hapus turnamen, dan simpan
+  Hive dulu baru klaim R17.
 - Kode web (`.toJS`, `web/index.html`, back browser, service worker) tidak teruji `flutter test`: cek dengan
   `tool/build_web.sh` + Chrome (`docs/infra.md`).

@@ -67,17 +67,18 @@ Catatan untuk review GP-4: cabang G = 3 wajib mewajibkan sisi QF tidak null send
 
 Spec: `design/spec/logic.md` §22 (22.3 relay, 22.5.3–22.5.4 decode, 22.7a PIN/sesi, 22.8a–22.8b serah, 22.10 S1–S17);
 data: `docs/data.md` → Co-host. Verdict: **aman dikodekan dengan syarat C1, C2, C3, C5, C6 masuk spec sebelum kode**
-(sudah, 2026-12-10). Kolom Status diperbarui saat rilis (CH-12).
+(sudah, 2026-12-10). Kolom Status diperbarui saat rilis (CH-12, 2026-12-22): C1–C7 dikodekan di CH-1 (3499244) dan dijaga
+smoke relay SEC-1–SEC-7; C3 di CH-15 (`TournamentLimits`).
 
 | # | Tingkat | Temuan | Penjaga (spec) | Task | Status |
 |---|---|---|---|---|---|
-| C1 | Tinggi | Worker meneruskan metode apa pun di `/live/:code` ke DO; `POST` DO membuat live dengan `X-Token-Hash` dari klien tanpa `readPayload`. Setelah DO kedaluwarsa, siapa pun yang tahu kode bisa membuat ulang DO: `hostKey` lain → pelepasan palsu (turnamen terhapus dari HP host), atau `X-Token-Hash` berprefiks `hostKey` publik → payload palsu diadopsi ke Hive | I-CH9: daftar rute tetap Worker + DO, DO hanya dibuat di `https://live/create`, header internal hanya di `/create`; `gen` acak per DO, dicek sebelum adopsi/pelepasan (22.5.1, 22.8a) | CH-1, CH-2, CH-5, CH-6 | spec |
-| C2 | Tinggi | `load()` → `await` digest/`request.text()` → `save()` membuka input gate DO: dua `PUT If-Match` sama → dua 200 (satu tulisan hilang); R7 ‖ R10 menghidupkan co-host yang dicabut; R6/R7 ‖ R13 menurunkan `fails`/menghapus `dead` | I-CH8: semua kerja non-storage sebelum `storage.get`, lalu get → cek → satu `put` tanpa `await` lain, di **semua** handler | CH-1 (SEC-2) | spec |
-| C3 | Sedang | Codec tanpa batas jumlah pemain/court/match per round/panjang nama/booking: tulisan co-host ±256 KB → Hive host → berat/beku tiap boot | 22.5.4: batas = "rusak" di `decode` + `canEncode`, satu validator (pola G6/W2); keputusan 169 tetap | CH-0b, CH-15 (SEC-3) | spec |
-| C4 | Rendah | `tokenHash` R17 pilihan klien bisa berprefiks `hostKey` lama → host lama tidak melepas, dua HP host | R17: `^[0-9a-f]{64}$` + prefiks ≠ `hostKey` → 400 | CH-1 (SEC-4) | spec |
-| C5 | Rendah | R1/R2 tidak menulis `hostApp`/`tid`, padahal R7 membandingkannya | R2 menulis seperti R5; R7 `409 tournament` kalau tidak ada | CH-1 (SEC-5) | spec |
-| C6 | Rendah | Tolak lewat `Content-Length` hanya kalau header ada; chunked tetap dibaca penuh | Worker `readBody`: `Content-Length` > batas → 413; selain itu stream dibaca dengan batas → 413 begitu lewat (256 KB / 512 byte). Opsi `411` tidak dipilih: HTTP/2 tidak mewajibkan header, host 3.10 tidak boleh ditolak | CH-1 (SEC-6) | spec |
-| C7 | Rendah | Jawaban berisi `T` + PIN, sesi `S`, dan amplop bisa di-cache | `Cache-Control: no-store` (R1, R2, R9, R13, amplop); `If-Match` di `Allow-Headers` | CH-1 (SEC-7) | spec |
+| C1 | Tinggi | Worker meneruskan metode apa pun di `/live/:code` ke DO; `POST` DO membuat live dengan `X-Token-Hash` dari klien tanpa `readPayload`. Setelah DO kedaluwarsa, siapa pun yang tahu kode bisa membuat ulang DO: `hostKey` lain → pelepasan palsu (turnamen terhapus dari HP host), atau `X-Token-Hash` berprefiks `hostKey` publik → payload palsu diadopsi ke Hive | I-CH9: daftar rute tetap Worker + DO, DO hanya dibuat di `https://live/create`, header internal hanya di `/create`; `gen` acak per DO, dicek sebelum adopsi/pelepasan (22.5.1, 22.8a) | CH-1, CH-2, CH-5, CH-6 | selesai |
+| C2 | Tinggi | `load()` → `await` digest/`request.text()` → `save()` membuka input gate DO: dua `PUT If-Match` sama → dua 200 (satu tulisan hilang); R7 ‖ R10 menghidupkan co-host yang dicabut; R6/R7 ‖ R13 menurunkan `fails`/menghapus `dead` | I-CH8: semua kerja non-storage sebelum `storage.get`, lalu get → cek → satu `put` tanpa `await` lain, di **semua** handler | CH-1 (SEC-2) | selesai |
+| C3 | Sedang | Codec tanpa batas jumlah pemain/court/match per round/panjang nama/booking: tulisan co-host ±256 KB → Hive host → berat/beku tiap boot | 22.5.4: batas = "rusak" di `decode` + `canEncode`, satu validator (pola G6/W2); keputusan 169 tetap | CH-0b, CH-15 (SEC-3) | selesai |
+| C4 | Rendah | `tokenHash` R17 pilihan klien bisa berprefiks `hostKey` lama → host lama tidak melepas, dua HP host | R17: `^[0-9a-f]{64}$` + prefiks ≠ `hostKey` → 400 | CH-1 (SEC-4) | selesai |
+| C5 | Rendah | R1/R2 tidak menulis `hostApp`/`tid`, padahal R7 membandingkannya | R2 menulis seperti R5; R7 `409 tournament` kalau tidak ada | CH-1 (SEC-5) | selesai |
+| C6 | Rendah | Tolak lewat `Content-Length` hanya kalau header ada; chunked tetap dibaca penuh | Worker `readBody`: `Content-Length` > batas → 413; selain itu stream dibaca dengan batas → 413 begitu lewat (256 KB / 512 byte). Opsi `411` tidak dipilih: HTTP/2 tidak mewajibkan header, host 3.10 tidak boleh ditolak | CH-1 (SEC-6) | selesai |
+| C7 | Rendah | Jawaban berisi `T` + PIN, sesi `S`, dan amplop bisa di-cache | `Cache-Control: no-store` (R1, R2, R9, R13, amplop); `If-Match` di `Allow-Headers` | CH-1 (SEC-7) | selesai |
 
 **Risiko diterima** (tidak menahan rilis 3.11.0):
 
@@ -105,7 +106,7 @@ plugin, tanpa native). Syarat sebelum merge CH-8:
 
 - Versi dipatok **persis** tanpa `^`: `qr: 4.0.1` (butuh Dart ^3.13.0; toolchain lokal Dart 3.13.3 dan CI Flutter
   3.47.4 memenuhi, `environment.sdk` di `pubspec.yaml` tidak diubah). Kalau `flutter pub get` gagal → `qr: 3.0.3`.
-- sha256 dari `pubspec.lock`: _(diisi saat CH-8, dari laporan engineer)_.
+- sha256 dari `pubspec.lock` (4.0.1): `f9461594b257c2ec882159fb8100db28408f6aacdba5b21f109708bce2e482b6`.
 - `grep -rE "dart:io|dart:ffi|dart:js|package:http|Process"` atas `lib/` paket di pub-cache: kosong (bukti di laporan
   CH-8).
 - Naik versi berikutnya = vetting ulang.
