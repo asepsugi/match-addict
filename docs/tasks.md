@@ -4,7 +4,8 @@
 (SEC-1…SEC-7, host 3.10 tanpa `If-Match` tetap 204; uji chunked di smoke dipaksa HTTP/1.1 karena curl HTTP/2 menulis
 bingkai chunked ke isi). Merge `co-host-gel5` → `main` (6eecb3c), web 3.11.0+29 live (504361d). CI Linux: golden menu
 24av/24w selisih antialias 2,3% → batas 3% untuk dua frame itu. Test 19J kini relatif ke `appVersion`. **Uji HP host 2026-12-22:** iPhone Safari jadi co-host (link
-WhatsApp → tab Safari, sesuai keputusan 179), isi skor + Buat round dari iPhone lolos. **Sisa (host):**
+WhatsApp → tab Safari, sesuai keputusan 179), isi skor + Buat round dari iPhone lolos. **3.11.1+30 live 2026-12-22 (3bdef8f):** Undang di turnamen baru setelah mulai baru tanpa serah
+(sesi live milik turnamen lama) dulu selalu "Data diperbarui · ulangi" → kini live baru. **Sisa (host):**
 uji 3 HP di lapangan termasuk serah ke iPhone Safari, toast 24bf dari Instagram Android, AC-CH16 versi beda.
 
 
