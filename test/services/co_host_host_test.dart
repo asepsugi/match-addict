@@ -476,6 +476,30 @@ void main() {
       w.dispose();
     });
 
+    testWidgets('19P-tanpa lalu undang di turnamen baru → R2 kode baru, live lama tetap (uji HP 3.11.0)', (
+      tester,
+    ) async {
+      await w.startShared(tester);
+      await w.host.ctl.close();
+      await _live(w).startWithoutHandover();
+      w.host.ctl.startIfNeeded(_minggu());
+      await w.settle(tester);
+      const minggu = 'B3NW8T';
+      w.fake.nextCodes.add(minggu);
+      w.fake.nextInvites.add((token: _gitaToken, pin: '0592'));
+      final r = await _live(w).inviteCoHost();
+      expect(r.status, CoHostInviteStatus.invited);
+      expect(r.code, minggu);
+      final s = w.host.session!;
+      expect(s.code, minggu);
+      expect(s.tournamentId, w.host.active!.tournament.id);
+      expect(s.coHosts.single.slot, 1);
+      expect(w.fake.lives.containsKey(garudaCode), isTrue, reason: 'live lama tidak dihapus');
+      expect(TournamentCodec.decode(w.fake.lives[minggu]!.payload)!.tournament.id, w.host.active!.tournament.id);
+      await w.settle(tester);
+      w.dispose();
+    });
+
     testWidgets('19P-tanpa offline → jalur Cabut semua tanpa internet (takeover)', (tester) async {
       await w.startShared(tester);
       await w.host.ctl.close();

@@ -3082,6 +3082,9 @@ Keputusan review CH-4 (tech-lead 2026-12-13):
   itu (19.4 a berlaku).
 - `LiveHostController` 3.10 hanya mengirim turnamen di slot aktif (`_isLive`). Karena itu takeover untuk turnamen di
   slot terakhir dikirim eksplisit (`LiveSession.takeover`, 22.6, 22.8).
+- Undang di turnamen baru selagi `LiveSession` masih milik turnamen slot terakhir (mulai baru tanpa serah: `coHosts`
+  kosong, tanpa `takeover`) = R2 live baru, sama dengan Mulai live (`start()`); live lama tidak dihapus (3.11.1, temuan
+  uji HP: dulu selalu "Data diperbarui · ulangi").
 
 ### 22.5 `SharedSyncController` (`lib/features/live/shared_sync.dart`)
 

@@ -295,7 +295,10 @@ class LiveHostController extends Notifier<LiveHost?> {
     if (_unpromotedCoHost) return const CoHostInviteResult(CoHostInviteStatus.failed);
     final active = ref.read(tournamentProvider);
     final s = _session;
-    if (s == null) {
+    // Sesi milik turnamen lain (slot terakhir, co-host sudah dicabut saat mulai baru tanpa serah, 22.4a): turnamen aktif
+    // belum live, jadi undang = live baru seperti `start()`; live lama dibiarkan (hasil tetap terbaca, hilang 3 hari).
+    final foreign = s != null && !_isLive(active) && s.coHosts.isEmpty && !s.takeover;
+    if (s == null || foreign) {
       if (active == null) return const CoHostInviteResult(CoHostInviteStatus.failed);
       return _createWithCoHost(active);
     }

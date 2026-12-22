@@ -98,7 +98,7 @@ Klasemen ikut format skor (Race to/Best of → Win %, Americano → Total Point)
 Konfigurasi diringkas (pengaturan terakhir per olahraga); 3.5.0 (MINOR) = tukar pemain Mixed (ikon di baris match); 3.6.0 (MINOR) = poster podium Bagikan Ringkas; 3.6.1 (PATCH) = kontras tema hijau/jingga/teal (keputusan 75) + decode
 sparing menolak id pemain duplikat; 3.7.0 (MINOR) = poster Lengkap arah B "Podium mini"; 3.7.1 (PATCH) = lantai poster
 lapangan utuh (keputusan 91) + ukuran/perataan poster (keputusan 92); 3.8.0 (MINOR) = Grup + Gugur (Fixed); 3.8.1 (PATCH) = review UX hi-fi (kontras, area ketuk 48 + Semantics, teks); 3.9.0 (MINOR) = Kosongkan skor / Hapus
-WO + Point % + "Group - Playoff". 3.9.1 (PATCH) = label "Gugur" → "Playoff" + caption Bagikan > 1024 dipendekkan (keputusan 133–134). 3.10.0 (MINOR) = Group - Playoff fleksibel (2/3/4 grup, wildcard, GU9) + batas 32 + nama satu baris + skala teks ≤ 1,3. 3.11.0 (MINOR) = Co-host (HP kedua lewat relay, PIN, serah host).
+WO + Point % + "Group - Playoff". 3.9.1 (PATCH) = label "Gugur" → "Playoff" + caption Bagikan > 1024 dipendekkan (keputusan 133–134). 3.10.0 (MINOR) = Group - Playoff fleksibel (2/3/4 grup, wildcard, GU9) + batas 32 + nama satu baris + skala teks ≤ 1,3. 3.11.0 (MINOR) = Co-host (HP kedua lewat relay, PIN, serah host); 3.11.1 (PATCH) = undang co-host di turnamen baru setelah mulai baru tanpa serah.
 
 ## Status
 
