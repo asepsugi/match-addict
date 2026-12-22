@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:match_addict/features/schedule/tournament_controller.dart';
 import 'package:match_addict/models/models.dart';
 import 'package:match_addict/services/schedule/endless_round_generator.dart';
+import 'commit_result_helper.dart';
 
 /// Jadwal Mixed desain v2 (design/spec/logic.md §5–§7): undian pemain seri dikunci per round, jeda pemain telat,
 /// daftar Istirahat sama persis dengan hasil "Buat R…", estimasi Lanjutkan, dan WO/skor yang menimpa.
@@ -139,7 +140,7 @@ void main() {
       expect(read().latePlayerIds, isEmpty);
 
       controller.withdrawPlayer('p00');
-      expect(controller.addPlayer('Zaki'), isNull);
+      expect(errorOf(controller.addPlayer('Zaki')), isNull);
       final zaki = read().config.players.last.id;
       expect(read().latePlayerIds, {zaki}, reason: 'p00 keluar, tidak aktif');
 
@@ -182,7 +183,7 @@ void main() {
       controller.startIfNeeded(_config());
       final resting = EndlessRoundGenerator.restingAfterLastRound(read(), now).priority.map((p) => p.id).toList();
       controller.withdrawPlayer(resting.first);
-      expect(controller.addPlayer('Gilang'), isNull);
+      expect(errorOf(controller.addPlayer('Gilang')), isNull);
       final rest = EndlessRoundGenerator.restingAfterLastRound(read(), now);
       final names = [...rest.priority, ...rest.later].map((p) => p.name);
       expect(names, contains('Gilang'));

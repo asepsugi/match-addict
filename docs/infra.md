@@ -102,3 +102,25 @@ cd build/web && python3 -m http.server 8897 --bind 127.0.0.1
 - `flutter run -d web-server` sempat dipakai tapi koneksi debug-nya putus tiap reload; build statis lebih stabil.
 - Bandingkan dengan hi-fi v2: `python3 -m http.server 8898` di root proyek lalu buka `design/hifi.html` (atau lihat PNG
   di `design/frames/`).
+
+## Uji perangkat simpanan web (CH-17, 2026-12-13)
+
+Halaman uji sementara (bukan app; https lewat tunnel sementara, sudah dimatikan; tanpa berkas di repo) di HP host:
+2 Android (Android 10, Chrome 158 dan 159; Redmi Note 8 Pro) dan iPhone (iOS 27.2). Penanda = satu entri
+localStorage + IndexedDB per wadah, untuk melihat simpanan mana yang sama.
+
+| Wadah | User agent (inti) | Simpanan sama dengan | `persist()` | Buka browser luar |
+|---|---|---|---|---|
+| Chrome Android tab | `Linux; Android 10; K … Chrome/158 Mobile Safari` | Layar Utama Android | false | – |
+| Layar Utama Android (dipasang) | sama dengan Chrome | Chrome tab | **true** (tanpa izin tampil) | – |
+| Link dari WhatsApp Android | Chrome biasa (tanpa `; wv`) | Chrome (WhatsApp membuka Chrome penuh) | false | tidak perlu |
+| Instagram Android | `…; wv) … Version/4.0 Chrome/159 … Instagram 458 … IABMV/1` | **sendiri** (WebView) | false | `intent://…;scheme=https;end` dan `…;package=com.android.chrome;end` **keduanya membuka Chrome** |
+| Safari tab iOS | `iPhone OS 18_7 … Version/27.2 Mobile/15E148 Safari/604.1` | WhatsApp iOS | false | – |
+| Layar Utama iOS | sama dengan Safari | **sendiri** (kosong, terpisah dari Safari tab) | **true** | – |
+| Link dari WhatsApp iOS | sama persis dengan Safari | Safari tab (WhatsApp membuka Safari asli, "◀ WhatsApp" di kiri atas) | false | tidak perlu |
+| Instagram iOS | `… Mobile/24B156 Instagram 458 (iPhone17,3; iOS 27_2_1 …; IABMV/1) Safari/604.1` (tanpa `Version/`) | **sendiri** | false | `x-safari-https://` **mati** |
+
+Akibat untuk Co-host (logic.md 22.8b, CH-16): tombol "Buka di browser" hanya di Instagram Android (keputusan 180;
+WebView Android lain tanpa tombol); iPhone dalam-app tanpa tombol (keputusan 179, terbukti). WhatsApp tidak butuh tombol di
+kedua OS. Di iOS, Layar Utama dan Safari tab tidak berbagi simpanan: turnamen yang diterima di Safari tidak terlihat
+dari ikon Layar Utama (dan sebaliknya). `persist()` hanya true setelah dipasang ke layar utama; di tab biasa false.

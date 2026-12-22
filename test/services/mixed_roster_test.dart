@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:match_addict/features/schedule/tournament_controller.dart';
 import 'package:match_addict/models/models.dart';
 import 'package:match_addict/services/storage/tournament_codec.dart';
+import 'commit_result_helper.dart';
 
 /// Tambah/keluarkan pemain di tengah turnamen Mixed.
 
@@ -54,7 +55,7 @@ void main() {
     }
     final before = read();
 
-    expect(controller.addPlayer('  Zaki  '), isNull);
+    expect(errorOf(controller.addPlayer('  Zaki  ')), isNull);
 
     final after = read();
     expect(after.tournament.id, before.tournament.id);
@@ -123,7 +124,7 @@ void main() {
     _playRound(controller, read);
     final playedP0 = _scheduledCounts(read())['p0'] ?? 0;
 
-    expect(controller.withdrawPlayer('p0'), isTrue);
+    expect(wasSaved(controller.withdrawPlayer('p0')), isTrue);
     for (var i = 0; i < 4; i++) {
       _playRound(controller, read);
     }
@@ -134,8 +135,8 @@ void main() {
 
   test('tidak bisa mengeluarkan pemain kalau sisa kurang dari 4', () {
     controller.startIfNeeded(_mixedConfig(5));
-    expect(controller.withdrawPlayer('p0'), isTrue);
-    expect(controller.withdrawPlayer('p1'), isFalse);
+    expect(wasSaved(controller.withdrawPlayer('p0')), isTrue);
+    expect(wasSaved(controller.withdrawPlayer('p1')), isFalse);
     expect(read().activePlayers, hasLength(4));
   });
 
@@ -146,7 +147,7 @@ void main() {
       _playRound(controller, read);
     }
 
-    expect(controller.reinstatePlayer('p0'), isNull);
+    expect(errorOf(controller.reinstatePlayer('p0')), isNull);
     expect(read().withdrawnPlayerIds, isNot(contains('p0')));
     expect(read().latePlayerIds, contains('p0'));
     _playRound(controller, read);
@@ -155,20 +156,20 @@ void main() {
 
   test('nama duplikat ditolak, termasuk milik pemain yang sudah keluar', () {
     controller.startIfNeeded(_mixedConfig(6));
-    expect(controller.addPlayer('pemain 1'), 'Pemain 1 sudah ada di daftar');
+    expect(errorOf(controller.addPlayer('pemain 1')), 'Pemain 1 sudah ada di daftar');
     controller.withdrawPlayer('p2');
-    expect(controller.addPlayer('Pemain 2'), contains('Kembalikan'));
-    expect(controller.addPlayer('   '), isNotNull);
+    expect(errorOf(controller.addPlayer('Pemain 2')), contains('Kembalikan'));
+    expect(errorOf(controller.addPlayer('   ')), isNotNull);
     expect(read().config.players, hasLength(6));
   });
 
   test('AC-B8 maksimal 32 pemain aktif, juga saat Kembalikan', () {
     controller.startIfNeeded(_mixedConfig(31));
-    expect(controller.addPlayer('Zaki'), isNull);
-    expect(controller.addPlayer('Yoga'), 'Maksimal 32 pemain aktif');
+    expect(errorOf(controller.addPlayer('Zaki')), isNull);
+    expect(errorOf(controller.addPlayer('Yoga')), 'Maksimal 32 pemain aktif');
     controller.withdrawPlayer('p0');
-    expect(controller.addPlayer('Yoga'), isNull);
-    expect(controller.reinstatePlayer('p0'), 'Maksimal 32 pemain aktif');
+    expect(errorOf(controller.addPlayer('Yoga')), isNull);
+    expect(errorOf(controller.reinstatePlayer('p0')), 'Maksimal 32 pemain aktif');
   });
 
   test('daftar keluar ikut tersimpan; payload lama (tanpa daftar, atau dengan kredit 2.6) tetap terbaca', () {

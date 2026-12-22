@@ -42,6 +42,7 @@ tanpa migrasi. Fixture literal tiap bentuk ada di test (SP-1 menambahkan yang be
 | `settings.<olahraga>.groupKnockout` | 3.8.0 | kunci opsional di JSON `v` 1 | tanpa kunci = round-robin; ≤ 3.7.x mengabaikannya (membaca sebagai Fixed biasa) |
 | Group - Playoff fleksibel: `groups.length` 3, `formats.PF` iff G ≥ 3, `groupKnockout.wildcards`, batas 32 pemain | 3.10.0 | opsional (`wildcards`) + rentang nilai baru | 2 dan 4 grup byte-sama dengan 3.9.x; 3 grup = G ∈ `decodableGroupCounts` + `wildcards` (lihat "Group - Playoff fleksibel"); pembaca ≤ 3.9.x menolak 3 grup (null) lewat GR5 |
 | `settings.<olahraga>.groupKnockout.groupCount` 3 | 3.10.0 | nilai baru di JSON `v` 1 | `groupCount` 2, 3, 4; pembaca ≤ 3.9.x membuang seluruh entri (default) |
+| Co-host: `live.coHosts`/`takeover`/`claim`/`gen`, kunci Hive `liveTrash` dan `claimUndo` | 3.11.0 | kunci opsional di JSON `live` + kunci Hive baru; payload turnamen **tidak berubah** | tanpa kunci = nilai bawaan; ≤ 3.10 mengabaikannya (lihat "Co-host (3.11.0)") |
 
 ## Sparing (3.2.0, MINOR)
 
@@ -598,6 +599,350 @@ Object, belum diverifikasi di sini). Komentar "30 pemain" di `relay/src/index.js
 - **AC-B9 ukuran**: encode tiap baris tabel ukuran kasus dasar `< 128 * 1024`; Fixed 16 pasangan + 2 putaran tambahan dan Mixed 32/8 court 50
   round `< 256 * 1024`; tulis angka terukur di komentar test; semua `decode(encode(x)) != null`.
 - Properti: state acak `KnockoutBracket` 3 grup (skor/WO/ubah-skor/kosongkan) selalu lolos `canEncode` dan `decode(encode(x)) == x`.
+
+## Co-host (3.11.0, MINOR)
+
+Dikodekan di 3.11.0 (CH-0b…CH-16b, 2026-12-22); bagian ini ditulis sebelum kode dan tetap berlaku. Spec: `design/spec/logic.md` §22 (22.5.4 batas ukuran, 22.6 data, 22.7 mode co-host, 22.8a serah), task CH-0b dan
+CH-1…CH-17 di `docs/tasks.md`. Ditulis dba 2026-12-10 sebelum kode; usulan dba (a)–(e) **diterima tech-lead 2026-12-10 dan
+sudah masuk spec** (22.6, 22.8a), jadi tidak ada lagi yang bertanda usulan di bagian ini, kecuali yang ditulis eksplisit
+sebagai usulan perubahan spec di "Batas ukuran 22.5.4". Belum ada kode: diverifikasi dengan membaca
+`tournament_store.dart`, `tournament_codec.dart`, `LiveSession.fromJson` (`live_relay.dart`), `LiveHostController`, dan
+sumber `hive-2.2.3` (backend web). Nomor langkah klaim di bawah = spec 22.8a (langkah 4.1–4.4 simpan, 5 = R17, 6 = boot).
+
+### Verdict `schemaVersion`
+
+**Tetap 2, rilis MINOR.** Alasan: payload turnamen (`active`, `lastFinished`, payload live) tidak berubah bentuk; yang
+bertambah hanya kunci opsional di JSON `live` dan satu kunci Hive baru yang tidak dibaca app lama. Tidak ada baris
+tabel "Riwayat bentuk simpanan" yang berubah perlakuan decoder, jadi tidak ada fixture skema baru; yang ditambah adalah
+fixture `live` (lihat "Test wajib"). `TournamentCodec.appVersionOf` (CH-3) hanya membaca `appVersion` mentah dan tidak
+mengubah encode/decode. Kalau implementasi ternyata menyentuh `encode`/`decode` turnamen (mis. kunci baru di
+`tournament`), berhenti: itu keputusan MAJOR dan kembali ke host. **Satu pengecualian yang sudah ada di spec (22.5.4):
+batas ukuran** menambah aturan baca (bentuk raksasa = rusak), tanpa mengubah bentuk tulis; syaratnya tidak ada simpanan
+sah yang tertolak. Hasil pemeriksaan dba (CH-0b, 2026-12-10) dan angka final tech-lead ada di "Batas ukuran 22.5.4":
+tiap batas aman terhadap semua penulis sejak 2.0.0, dengan risiko residu yang diterima (simpanan ≤ 3.10 dengan > 128
+pemain total atau nama > 1000 unit tidak terbaca lagi).
+
+### Bentuk simpanan
+
+Box Hive `tournament`, semua nilai String JSON seperti sekarang:
+
+| Kunci | Bentuk | Perubahan |
+|---|---|---|
+| `active`, `lastFinished` | payload `TournamentCodec` skema 2 | tidak ada; `appVersion` tertulis `3.11.0` |
+| `live` | `{tournamentId, code, token, sentAt?}` + opsional `coHosts: [{"slot": 1, "id": "4HTW", "dead": false}]`, `takeover: true`, `claim: true`, `promoted: true`, `gen: "<16 hex>"` | lima kunci baru, semuanya opsional, bawaan `[]`/`false`/`false`/`false`/`null`; `promoted` (keputusan 182) = turnamen aktif hasil klaim serah, ditulis bersama pembuangan `claim` saat R17 `200`/pemulihan boot, terikat `tournamentId` jadi gugur sendiri saat slot aktif berganti, dasar toast/tombol "Buka di browser" setelah muat ulang; `gen` = generasi DO live itu (I-CH9), dari jawaban R1/R2/R9 atau amplop pertama |
+| `liveTrash` | `[{"code": "K7M2QX", "token": "<64 hex>"}, …]` ≤ 4 | kunci baru; tak ada/rusak = `[]` |
+| `claimUndo` | `{"active": "<raw>"?, "lastFinished": "<raw>"?, "live": "<raw>"?}` (salinan mentah, kunci yang tidak ada = tidak ditulis) | kunci baru, hanya ada selama klaim serah berjalan (22.8a langkah 4.1 sampai `200`); tidak dibaca app lama |
+| `settings.<olahraga>` | tidak berubah | – |
+
+Tidak disimpan: token co-host `T`, PIN, sesi tab `S`, `rev`, `meta`, status co-host `ready`/`app`/`active` (semuanya
+dari amplop relay). `sessionStorage` `mabar.cohost.<KODE>` = `{"t": T, "s": S}` bukan simpanan turnamen (web saja,
+hilang saat tab ditutup).
+
+Aturan baca `LiveSession.fromJson` (satu fungsi, tidak melempar):
+
+- Tiga kunci lama (`tournamentId`, `code`, `token`) tetap wajib; rusak = `null` seperti sekarang.
+- **Kunci baru dibaca per kunci** (22.6, dba (e)): `coHosts` bukan list, `takeover`/`claim` bukan bool, `gen` bukan
+  String 16 hex → kunci itu pakai nilai bawaan, **sesi tidak dibuang**. Membuang seluruh sesi karena satu field opsional rusak memutus host dari
+  linknya sementara co-host tetap terdaftar di relay; nilai bawaan paling aman (relay tetap sumber kebenaran daftar co-host,
+  amplop menimpa `coHosts` di sync pertama).
+- `gen`: persis 16 karakter `[0-9a-f]`, selain itu `null`. `gen` null = "belum diketahui": cek `gen` sebelum pelepasan
+  (22.8a, I-CH9) lolos, dan tab menerima `gen` amplop pertama. Disimpan supaya HP yang di-boot ulang tetap bisa
+  membedakan "live hilang dan dibuat ulang" (`gen` beda) dari "host sudah pindah" (`hostKey` beda).
+- `coHosts`: entri yang bukan `{slot int 1..2, id 4 huruf alfabet kode live, dead bool}` dibuang satu per satu; slot
+  kembar → yang pertama; lebih dari 2 entri → 2 pertama. `claim: true` hanya berlaku bersama token 64 hex.
+- `liveTrash`: entri dengan `code` bukan 6 huruf alfabet kode atau `token` bukan 64 hex dibuang; entri ke-5 dan seterusnya
+  dibuang (tertua dulu). Tak terbaca = `[]`. Penulisan gagal ditelan (pola `saveLastSettings`): tidak boleh
+  menggagalkan Hapus & mulai baru.
+- `LiveHostController` tidak pernah memuat sesi `claim: true` (22.6): token `H` belum tentu berlaku di relay, dan
+  `_onTournament` 3.10 memanggil `DELETE` dengan token sesi kalau `tournamentId` ≠ turnamen aktif. Sesi `claim` hanya
+  diselesaikan boot (22.8a langkah 6).
+- `toJson` hanya menulis kunci opsional kalau bukan nilai bawaan, jadi sesi mode sendiri byte-sama dengan 3.10
+  (AC-CH1 dan test fixture 3.10 tetap lolos).
+
+### Kompatibilitas
+
+1. **App 3.10 membaca simpanan 3.11 (turun versi, atau PWA lama di HP lain): aman.** `LiveSession.fromJson` hanya
+   mengambil `tournamentId`/`code`/`token`/`sentAt` dari `Map` (kunci lain tidak disentuh), `liveTrash`/`claimUndo` tidak
+   pernah dibaca (Hive tidak menghapus kunci asing), dan `active`/`lastFinished` skema 2 tetap terbaca (codec hanya
+   memeriksa `schema == 2` dan `appVersion` String; `MAJOR.MINOR` bukan syarat baca). Dua akibat yang sengaja dan
+   diterima: (a) 3.10 menulis ulang `live` lewat `sent()` yang **membuang** `coHosts`/`takeover`/`claim`; kirimannya tanpa
+   `If-Match` = takeover (R5), co-host dicabut dan host menang, jadi simpanan dan relay tetap konsisten; naik lagi
+   ke 3.11 = mode sendiri. (b) `claim: true` yang terbaca 3.10 dianggap sesi biasa; kalau R17 belum terjadi, relay
+   menjawab 403 dan sesi mati seperti 3.10 menangani token salah. Satu hal yang **tidak** aman di 3.10 dan bukan
+   perubahan baru: `_onTournament` memanggil `DELETE` dengan token sesi kalau `live.tournamentId` ≠ turnamen aktif
+   dan bukan turnamen terakhir. Karena itu sesi `claim: true` dengan `tournamentId` ≠ `active.id` (keadaan antara
+   di langkah klaim, di bawah) berbahaya hanya kalau token `H` sudah berlaku di relay; urutan tulis di bawah
+   menjaganya.
+2. **App 3.11 membaca simpanan 3.10: aman.** `live` tanpa kunci baru = mode sendiri; `liveTrash` tidak ada = `[]`. Tidak ada
+   migrasi; tidak ada penulisan saat membuka.
+3. **Penonton 3.10** membaca payload live yang sama (R3 tidak berubah, amplop hanya bertambah kunci); host 3.10 di
+   relay 3.11 tetap menulis (tanpa `If-Match`, 204).
+4. **Co-host dengan PWA 3.10 lama** tidak punya rute `#/co/…`, tidak melapor `app`, jadi `ready` false dan baris
+   dialog serah tidak tampil; tidak ada tulisan ke simpanan.
+
+### Hive di web: yang sebenarnya terjadi (hive 2.2.3, backend IndexedDB)
+
+Diperiksa di sumber paket (`storage_backend_js.dart`, `hive_impl.dart`), belum di browser:
+
+- **Tidak ada mode baca saja.** `openBox` tidak punya opsi itu; "baca saja" di spec = `CoHostStore` yang tidak pernah memanggil
+  `put`/`delete` sebelum `promote()`. Dijaga test: `CoHostStore` di atas `Box` palsu yang mencatat tulisan (AC-CH3
+  memeriksa nol `put`/`delete`, bukan hanya "tidak ada kunci"). Membuka database di origin baru membuat IndexedDB
+  `tournament` + object store kosong (metadata, tanpa kunci); tidak perlu dicegah.
+- **Box dimuat utuh ke memori saat dibuka** (`initialize` → `getAll`), dan **tidak ada pemberitahuan antar tab**. Tab
+  yang membuka Hive pada waktu T melihat isi pada T selamanya (sampai box ditutup dan dibuka lagi); tulisan tab lain
+  tidak terlihat. Tiap `put` = satu transaksi IndexedDB per kunci: **tidak ada atomisitas antar kunci**, dan tulis per
+  kunci terakhir menang tanpa deteksi. Tidak ada kompaksi di web.
+- Akibat untuk co-host dan host di satu browser: (a) U-CH25 (boot: `live.code == KODE`) aman karena dibaca fresh saat
+  boot tab itu. (b) **langkah 1 klaim (22.8a: "slot aktif berisi turnamen berjalan") tidak membaca
+  snapshot memori tab co-host** (22.6, dba (c)): tab app biasa lain di origin yang sama bisa memulai turnamen setelah tab co-host dibuka,
+  dan klaim akan menimpa `active` itu tanpa terdeteksi. `CoHostStore.reopen()` (`close()` + `openBox` baru)
+  tepat sebelum langkah 1 dan lagi sebelum langkah 4 (simpan); jendela balapan yang tersisa sebesar waktu antara baca dan tulis
+  (milidetik), sama dengan dua tab app biasa sejak 3.10 (S11). (c) Tab app biasa lain yang masih memegang snapshot lama tetap
+  bisa menimpa `active`/`live` pada auto-save berikutnya; tidak ada perubahan dari 3.10, dicatat sebagai risiko,
+  tidak ada mitigasi yang masuk akal tanpa BroadcastChannel (di luar lingkup).
+- **Fallback memori** (`_openStore` gagal: mode privat Firefox, kuota): `TournamentStore.memory()` tidak pernah gagal
+  menulis, jadi "tulisan gagal → pulihkan snapshot" (22.8a langkah 4) **tidak pernah menyala**: klaim akan sukses,
+  host lama melepas turnamen, dan muat ulang tab menghilangkan turnamennya (nol host). `CoHostStore.canPromote` (22.6, dba (d))
+  = box Hive benar terbuka; kalau tidak, klaim dijawab R18 `invalid` (HP lama: "tidak terhubung · belum diserahkan",
+  turnamen tetap di host lama), dan `ready` di laporan bendera R14 ikut false supaya baris tidak dipilih.
+
+### Urutan tulis saat klaim serah (22.8a langkah 4–6)
+
+Spec: "simpan dulu, baru R17". Hive web tidak atomik antar kunci (di atas), jadi tiap titik putus harus menghasilkan
+keadaan yang boot tahu cara menyelesaikannya. Urutan di bawah = spec 22.8a (dba (a)–(b), diterima); nomor sama dengan spec.
+
+Sebelum langkah 4: langkah 0 (`canPromote` false → R18 `invalid`, tanpa tulisan), langkah 1 (`reopen()`, slot aktif berisi
+turnamen berjalan → R18 `active`), langkah 2 (payload amplop lolos 22.5.3 **termasuk batas 22.5.4**, `tournament.id` dan
+`gen` sama dengan yang dilihat tab), langkah 3 (token host baru `H` = 32 byte `Random.secure()`). Tidak ada tulisan
+ke Hive di langkah 0–3 (AC-CH3).
+
+**Langkah 4 (simpan)**: `reopen()` lagi, cek langkah 1 diulang, lalu `await` berurutan:
+
+| Langkah | Tulis |
+|---|---|
+| 4.1 | `claimUndo` ← salinan mentah `active`, `lastFinished`, `live` saat ini (satu `put`, atomik; kunci yang tidak ada tidak ditulis) |
+| 4.2 | `lastFinished` ← turnamen yang **diakhiri** HP ini di slot aktif (kalau ada; menggantikan turnamen terakhirnya, keputusan 176) |
+| 4.3 | `live` ← `{tournamentId, code, token: H, gen, coHosts: amplop − slot sendiri, sentAt: at, claim: true}` |
+| 4.4 | `active` ← turnamen dari amplop |
+
+Langkah 5: R17 (`If-Match` + `{tokenHash: SHA-256(H)}`). `200` → `live` tanpa `claim` → hapus `claimUndo` → `promote()`
+→ `navigator.storage.persist()` (sekali, hasil diabaikan). `412` amplop → pulihkan lalu ulangi 1–4 dengan payload terbaru.
+`400`/`410`/`403`/`401` atau tulisan gagal di 4.1–4.4 → **pulihkan** dari `claimUndo` (tulis ulang `active`,
+`lastFinished`, `live` mentah; hapus kunci yang tadinya tidak ada; hapus `claimUndo`). Jaringan/timeout (hasil tidak
+diketahui) → Hive dibiarkan; GET berikutnya memutuskan (`gen` sama dan `hostKey` = 8 hex pertama `SHA-256(H)` → lanjut
+seperti `200`, selain itu pulihkan).
+
+**Langkah 6 (boot)**, sebelum layar pertama dan sebelum `LiveHostController` memuat `live`, dengan `claimUndo` ada:
+
+| Putus setelah | Keadaan Hive | Boot |
+|---|---|---|
+| 4.1 | `claimUndo`; sisanya utuh | `live.claim` bukan true → R17 tidak mungkin terkirim → pulihkan |
+| 4.2 | + `lastFinished` baru (id kembar dengan `active` lama) | sama → pulihkan |
+| 4.3 | + `live.claim`, `token: H`; `active` lama | satu GET (aturan di bawah): `gen` sama dan `hostKey` = kunci `H` → selesaikan (`active` dari amplop, lalu seperti `200`); 404 / `gen` beda / (`hostKey` lain dan `handover` null) → pulihkan; `hostKey` lain dan `handover` ada → **tertunda** |
+| 4.4 / R17 terkirim | semua tertulis | GET: cocok → hapus `claim`, hapus `claimUndo`, HP ini host; 404 / `gen` beda / (`hostKey` lain dan `handover` null) → pulihkan; `hostKey` lain dan `handover` ada → **tertunda** |
+| R17 `200`, sebelum `claimUndo` dihapus | `live` tanpa `claim` | hapus `claimUndo` (klaim sudah sah), kecuali `claimUndo` basi (aturan (ii) di bawah) |
+
+Aturan pelengkap: (i) GET gagal (tanpa internet) atau **tertunda** (di bawah) → Hive dibiarkan, app memakai keadaan
+**baca saja** sampai GET memutuskan ("Klaim tertunda" di bawah); (ii) pemulihan mengembalikan `lastFinished` lama, jadi turnamen terakhir yang tergantikan **tidak hilang**
+pada klaim gagal atau terputus; ia hanya benar-benar tergantikan setelah `claimUndo` dihapus pada klaim sukses; (iii)
+pemulihan **tidak pernah** menghapus `active` berdasarkan id, hanya lewat `claimUndo`; (iv) `live.claim == true`
+**tanpa** `claimUndo` (tidak bisa terjadi lewat urutan ini; hanya simpanan rusak) → `claim` dibuang, sesi `live` dibuang,
+turnamen lain tidak disentuh; (v) `LiveHostController` tidak memuat `live` yang `claim: true`.
+
+**Aturan race GET (CH-13, tech-lead 2026-12-13; berlaku di boot dan di langkah 5 "jaringan/timeout")**: `gen` sama dan
+`hostKey` = 8 hex `SHA-256(H)` → selesaikan. Pulihkan **hanya kalau** amplop `404`, `gen` beda, atau `hostKey` lain
+**dan** `env.handover` null. `hostKey` lain **dan** `handover` masih ada → **tertunda** (jangan pulihkan): R17 yang lambat
+bisa sampai di relay setelah GET, relay menerimanya sampai `until` (jam relay) dan menyembunyikan `handover` sesudahnya,
+jadi hanya GET tanpa `handover` yang melihat hasil akhir (pola sama dengan GET terakhir host lama, 22.8a langkah 2).
+Memulihkan lebih awal membuang token `H` yang sudah berlaku di relay: host lama melepas, tidak ada host (22.13 #35).
+Tertunda paling lama ±20 detik sejak R17; sesudahnya GET berikutnya pasti memutuskan.
+
+**Klaim tertunda (CH-13, keputusan dba 2026-12-13)**: `ClaimBoot.pending` = GET gagal (tanpa internet / timeout), amplop
+tak terbaca, payload tak lolos 22.5.3, atau tertunda oleh aturan race. Hive **tidak pernah ditulis** selama tertunda, dan
+**tidak ada tulisan pengguna yang boleh terjadi** di keadaan itu (menulis ke salinan memori = hilang diam-diam; menulis
+ke Hive = bisa ditimpa pemulihan atau penyelesaian, dan hasil klaim belum diketahui). Jadi keadaan tertunda = **baca saja**,
+bukan "jalan terus lalu hilang":
+1. `finishInterruptedClaim` mengembalikan salinan memori pra-klaim untuk **dibaca** (Beranda, Klasemen, Bagikan turnamen
+   terakhir/selesai tetap bisa dibuka) dan menaikkan `claimPendingProvider` (true), membawa `TournamentStore` Hive yang
+   asli untuk diperiksa ulang. Native tidak pernah tertunda (`claimUndo` hanya ada di web).
+2. **Gerbang tulis = satu tempat**: `claimPendingProvider` true → `TournamentController` menolak (no-op, state tidak
+   berubah, `CommitResult.invalid`) semua mutator: `_commit`, `startIfNeeded`, akhiri/arsip (`state = null` +
+   `lastFinishedProvider`), `release`, `adoptRemote`/`adoptArchived`, dan `saveLastSettings`. Kontrol yang memicunya
+   (Mulai turnamen, Lanjutkan, Mulai dari turnamen terakhir, tombol di Jadwal/Input Skor) **tidak tampil** (pola C10:
+   aksi di luar wewenang tidak tampil) sehingga tidak ada penolakan diam-diam yang terlihat. Tanpa teks baru.
+3. **Ulangi GET selama sesi**: `ClaimRecovery.finish(storeAsli, fetch)` tiap `SharedSyncController.interval` (10 detik,
+   batas tunggu `lastFetchTimeout` 5 detik) dan sekali lagi saat browser memicu `online`, selama tertunda. Hasil
+   `pending` → ulangi; `finished` / `restored` / `none` → **boot ulang** (`location.reload()`, bukan `location.replace(href)` yang hanya navigasi fragmen di URL `#/`; hash tetap,
+   stub tanpa efek di native). Salinan memori dijamin tidak berubah (gerbang 2), jadi tidak ada cek "sudah diubah?" dan
+   tidak ada keadaan campuran: boot ulang memuat Hive yang sudah diputuskan.
+4. **Wording baru tidak perlu.** Opsi security (toast "Tidak ada internet · data belum tersimpan") ditolak: tulisan
+   dibiarkan terjadi lalu hilang, dan menambah kalimat penjelas. Konsekuensi diterima: HP dengan klaim terputus **dan**
+   tanpa internet tidak bisa memulai turnamen sampai online (syarat ganda; klaim sendiri butuh internet beberapa detik
+   sebelumnya). Kalau host menganggap itu terlalu keras, usul teks (butuh persetujuan host): tombol Mulai turnamen
+   tetap tampil nonaktif berlabel "Menyerahkan…" (teks yang sudah ada, keputusan 172).
+5. `_resolveLater` (langkah 5, sesi berjalan) memakai aturan race yang sama dan timer yang sama; ia sudah mengulang tiap
+   10 detik dan memromosikan di tempat, jadi tidak perlu boot ulang.
+
+**Kegagalan simpanan saat pemulihan/penyelesaian (security CH-13, diterima dba)**:
+(i) tulisan Hive di `ClaimRecovery.finish` gagal (kuota, box mati) → `finishInterruptedClaim` **tidak melempar** sebelum
+`runApp`; hasilnya diperlakukan `pending` (baca saja, ulangi sesuai di atas). Aman diulang: `restoreClaimUndo`,
+`saveLive`, `saveActive`, `clearClaimUndo` idempoten terhadap tabel langkah 6.
+(ii) **`claimUndo` basi** (klaim sah, `clearClaimUndo` gagal, host sudah berjalan lanjut): pulihkan **hanya kalau** `live`
+mentah sekarang == `undo.live` **dan** `active` mentah sekarang == `undo.active` (perbandingan String mentah, kunci
+tidak ada == tidak ada); selain itu **hapus `claimUndo`** (hasil `finished`). `live == null` saja bukan alasan
+memulihkan (host bisa sudah Hentikan live). Pengetatan dba atas usul security: tambahan `active` karena `live` tidak ada
+== `undo.live` tidak ada. Sisa yang diterima: `clearClaimUndo` gagal dua kali, `undo.active` dan `undo.live` kosong, lalu
+host mengakhiri turnamen dan menghentikan live (keadaan identik dengan 4.1) → `lastFinished` ditimpa isi lama. Pencegah:
+`_promote` **mengulang `clearClaimUndo` setelah `promote()`** (store yang sudah dipromosikan menerima tulisan; gagal
+ditelan, boot menyelesaikan).
+(iii) `active` **ada tetapi tak terbaca** (kunci mentah ada, `decode` null) → `writeClaim` mengembalikan
+`ClaimWrite.running` (R18 `active`), Hive tidak disentuh, `claimUndo` tidak ditulis. Tidak ditimpa karena isinya mungkin
+turnamen berjalan yang rusak sebagian; host membersihkannya lewat jalur "simpanan rusak" biasa, bukan lewat klaim.
+
+**`persist()`**: `navigator.storage.persist()` dipanggil **hanya setelah klaim berhasil** (R17 `200`, setelah `promote()`),
+bukan di jalur lain. Usulan dba "juga saat host biasa mulai turnamen/live" **ditunda** (22.6): mengubah mode sendiri
+(Firefox bisa menampilkan izin); dibuka lagi kalau CH-17 menunjukkan penghapusan nyata.
+
+### Slot terakhir digantikan (keputusan 176)
+
+Yang hilang pada klaim **sukses**: turnamen di `lastFinished` HP co-host (digantikan turnamen yang diakhiri HP itu,
+atau tetap kalau ia tidak punya turnamen di `active`), sesuai keputusan. Turnamen `active` HP itu harus sudah
+diakhiri (R18 `active` menolak yang berjalan), jadi tidak ada turnamen berjalan yang hilang. Yang hilang **tanpa
+disengaja** tanpa `claimUndo`: klaim gagal atau terputus setelah langkah 4.2 (turnamen terakhir lama tertimpa, snapshot
+memori ikut hilang). Dengan `claimUndo` tidak ada. Yang tetap hilang (diterima, kecil): sesi live turnamen lama HP itu
+(token tertimpa, relay menghapus sendiri 3 hari; penonton linknya melihat data terakhir), dan di HP host lama:
+turnamen yang diserahkan dihapus dari slotnya (`release`), dan kalau ia ada di `lastFinished`, slot itu kosong
+(turnamen terakhir sebelumnya tidak kembali).
+
+### Safari, iOS, mode privat (belum diverifikasi di perangkat; tulis ke tech-infra)
+
+Dari pengetahuan umum WebKit/Chrome, **belum diuji dan tidak bisa dicek tanpa jaringan di sesi ini**; verifikasi sebelum
+dijadikan janji ke host:
+
+- **Penghapusan setelah tidak dipakai**: Safari (tab, bukan Layar Utama) dapat menghapus semua penyimpanan situs (IndexedDB
+  termasuk) setelah ±7 hari pemakaian Safari tanpa interaksi dengan situs itu (ITP); web app Layar Utama dikecualikan.
+  Untuk turnamen yang berlangsung hitungan jam ini tidak berbahaya; berbahaya untuk "turnamen terakhir" dan
+  pengaturan terakhir yang dibawa lama, dan itu sudah berlaku sejak 3.10.
+- **Layar Utama = wadah penyimpanan terpisah dari Safari di iOS.** Co-host yang diangkat jadi host di tab Safari, lalu
+  membuka ikon Layar Utama, tidak melihat turnamen itu. Begitu juga browser dalam-app (WebView WhatsApp/Instagram: wadah
+  sendiri, bisa sementara). Risiko terbesar fitur ini untuk data: host baru bekerja di wadah yang tidak diketahui
+  penggunanya. Tidak bisa dicegah di sisi data; rekomendasi di bawah.
+- **Mode privat**: IndexedDB di Safari privat bekerja tetapi hilang saat tab/sesi privat ditutup; Firefox privat dapat menolak
+  membuka → fallback memori (lihat di atas). Keduanya berarti "host baru" kehilangan turnamen saat tab ditutup.
+- **Kuota**: payload paling besar ±256 KB (AC-B9) × 3 kunci + `claimUndo`: jauh di bawah batas mana pun.
+- `sessionStorage` per tab: dibuang saat tab ditutup (PIN diminta lagi, memang dirancang); iOS memulihkan isinya saat tab
+  dipulihkan.
+
+**Rekomendasi untuk tech-infra** (`docs/infra.md`): (1) `navigator.storage.persist()` sekali setelah klaim sukses (sudah
+di spec 22.8a; hasilnya diabaikan, tidak ada UI; "juga saat host biasa mulai" ditunda); periksa dukungan dan perilakunya
+di iOS 17+ Safari dan Chrome Android, dan catat hasilnya di sini. (2) Uji di perangkat: klaim di Safari tab, Safari
+Layar Utama, Chrome Android, dan WebView WhatsApp; setelah klaim, tutup dan buka lagi: turnamen harus ada. (3) Putuskan
+dengan PM/host apakah host baru yang membuka dari WebView dalam-app perlu satu baris fakta di toast serah ("Buka di
+browser"), karena data di sana tidak terjamin; ini tulisan UI, bukan keputusan dba.
+
+### Test wajib (CH-2, CH-7, CH-13; nama memakai id AC)
+
+- Fixture `live` literal: (a) 3.10 (empat kunci), (b) 3.11 penuh (`coHosts` 2 entri + `takeover` + `claim` + `gen`), (c) kunci
+  baru rusak satu per satu (`coHosts: "x"`, `takeover: 1`, `gen` 15 hex / huruf besar / bukan String, entri dengan
+  `slot: 0`, slot kembar, 3 entri, `claim: true` dengan token bukan 64 hex) → sesi terbaca
+  dengan nilai bawaan per kunci, bukan `null`; (d) tiga kunci lama rusak → `null`. Round trip: sesi mode sendiri `toJson`
+  byte-sama dengan fixture 3.10.
+- Pembaca 3.10 disimulasikan: `live` 3.11 diberi ke penguraian 4 kunci lama (salin fungsi lama di test) → tidak melempar,
+  sesi sama.
+- `liveTrash`: tak ada, rusak (bukan JSON, bukan list, entri bentuk salah) → `[]`/entri dibuang; 5 entri → 4 terbaru; gagal
+  tulis tidak melempar.
+- `CoHostStore` di atas `Box` palsu: nol `put`/`delete` sebelum `promote()`; `canPromote` false pada fallback memori → klaim
+  R18 `invalid`, tidak ada tulisan.
+- Klaim (CH-13, AC-CH25): putus (lempar `Exception` buatan) setelah tiap langkah 4.1, 4.2, 4.3, 4.4, dan setelah R17 `200` → boot ulang di atas
+  `Box` yang sama → keadaan sesuai tabel; `lastFinished` lama kembali pada setiap putus sebelum R17 `200`. Dua tab
+  yang berbagi satu "IndexedDB" palsu: tab co-host membuka box, tab lain mulai turnamen, klaim di tab co-host → R18
+  `active` (bukan menimpa).
+- Cek `gen` sebelum pelepasan: `gen` amplop ≠ `LiveSession.gen` → turnamen tetap di HP ini; `gen` sesi null → lolos.
+- Klaim tertunda (CH-13): GET melempar / `hostKey` lain + `handover` ada → `pending`, nol `put`/`delete` di Hive, gerbang tulis
+  menolak tiap mutator (state sama, nol tulisan), pemeriksaan ulang `finished`/`restored` → boot ulang dipanggil sekali.
+  `hostKey` lain + `handover` null / `gen` beda / 404 → `restored`. `finish` melempar saat tulis (box palsu gagal `put`) →
+  `pending`, bukan lempar. `claimUndo` basi: `live`/`active` mentah beda dari `undo` → `claimUndo` dihapus, tidak ada yang
+  dipulihkan; sama → dipulihkan. `active` ada tak terbaca → `ClaimWrite.running`, nol tulisan.
+- Batas 22.5.4 (CH-15): lihat "Batas ukuran 22.5.4" di bawah (angka di batas `ok`, +1 `null`, `canEncode` sama).
+- Fixture skema 2 yang sudah ada tetap lolos tanpa perubahan (tidak ada fixture payload baru).
+
+### Batas ukuran 22.5.4 (CH-0b, diperiksa dba 2026-12-10 terhadap kode di cabang `co-host-3-11`; angka final ditetapkan tech-lead di spec)
+
+Syarat spec: batas = bentuk yang **tidak pernah** ditulis penulis sah mana pun sejak 2.0.0 (`schemaVersion` 2), jadi
+`decode` null tidak membuang simpanan sah. Diperiksa per penulis (bukan per riwayat versi saja). Angka di kolom
+"Batas final" = spec 22.5.4 (satu validator `TournamentCodec._withinLimits` untuk `decode` dan `canEncode`, konstanta di
+`TournamentLimits`); tiap baris di bawah sudah diperiksa terhadap penulisnya.
+
+| Dimensi | Batas final (rusak bila lebih) | Penulis yang mencapainya (file:baris) | Penjaga / catatan |
+|---|---|---|---|
+| Pemain aktif | > 32 | Setup `setup_peserta_screen.dart:163`, `player_name_parser.dart:55`; `addPlayer` `tournament_controller.dart:208-209`; `reinstatePlayer` `:243-244`; Atur pasangan `pair_draft.dart:162-164` (`players` + `added` ≤ 32, `:76`); Sparing `club_roster.dart:111,124`. Riwayat 20 → 30 (`e789333`) → 32 (`6f760f6`); guard ada sejak commit awal | sudah ada; aman |
+| Pemain total | > **128** | Fixed ≤ 32 (`pair_draft.dart:34-76`); Mexicano tidak menambah (`manage_players_sheet.dart:103`); Mixed/Sparing Mixed: `addPlayer` hanya membatasi pemain *aktif* (`:208`), pemain keluar tetap di `players` → tanpa batas struktural | penjaga baru: Tambah pemain/Tambah round mati di 64; validator 2× penjaga |
+| Court | > 10 | `konfigurasi_screen.dart:413` (10 sejak commit awal), `addCourt` `tournament_controller.dart:254`; `removeCourt` `:289-292` menghapus dari daftar | sudah ada; aman |
+| Match per `roundNumber` | > 16 | dipotong per court `round_robin_generator.dart:207`; Mixed ≤ aktif ÷ 4 `models.dart:1065`; `_placeCourt` `tournament_controller.dart:323-342`; grup `group_stage.dart:149`; gugur ≤ 4 | maksimum nyata 10; aman |
+| Nama turnamen, pemain, court, klub | > **1000** unit UTF-16 (`String.length`) | turnamen `konfigurasi_screen.dart:149` di belakang formatter 40 **grapheme** (`:513`; bukan unit UTF-16, jadi `length` > 40 sah); pemain lewat `PlayerNameParser.parse` (`player_name_parser.dart:36-41`; `setup_peserta_screen.dart:88,95,96`, `tournament_controller.dart:196`, `pair_draft.dart:157`) tanpa `maxLength`; court `konfigurasi_screen.dart:652,657`, `manage_courts_sheet.dart:179,322`, `models.dart:995` hanya `trim`; klub ≤ 20 `club_roster.dart:51-57` | penjaga baru `TournamentLimits.clip` di tiap penulis (pemain 100, court 100, turnamen 1000) |
+| `bookingDurationMinutes` per court | 0..**525.600** | Konfigurasi jam 1..12 (`konfigurasi_screen.dart:43,436`), Kelola court (`manage_courts_sheet.dart:43,190,332`), Lanjutkan/Tambah round menambah kelipatan 60 (`resume_tournament_sheet.dart:45`, `add_rounds_sheet.dart:55`, `models.dart:960`); selalu ≥ 60 dan kelipatan 60, tidak pernah 0/negatif | tidak tercapai; batas bawah 0 (tidak perlu minimum) |
+| `startMinute` per court | 0..**52.560.000** | `elapsedMinutes(now)` = menit sejak `createdAt` (`models.dart:939`), dipakai `:961,996,1016`; turnamen berumur > 1 tahun atau jam HP salah saat dibuat **sah**, karena itu tanpa batas gabungan `startMinute` + booking | `remainingBookingMinutes` dijepit ≤ booking (`models.dart:955`) |
+| `matchDurationMinutes` | 1..**1440** (22.5.4, + jepit `roundsLeftPerCourt` ≤ `TournamentConfig.maxRoundNumber` 1000) | satu penulis: `konfigurasi_screen.dart:145,189,223` dari stepper `min: durationStep(5)`, `max: _maxDuration(180)`, `step: 5`, `normalizeTyped: roundDuration` (`:295-301`, `mabar_inputs.dart:153` meng-clamp); sama sejak 2.0.0 (`78267c2:konfigurasi_screen.dart:181-186`, `_maxDuration = 180`). Pengaturan terakhir menolak di luar 5..180 dan bukan kelipatan 5 (`last_settings.dart:154-157`). Default 20/15 (`models.dart:15`). Nilai sah = {5, 10, …, 180} | lihat di bawah |
+| `roundNumber` | 1..1000 | sudah ada `tournament_codec.dart:43-48,92` | sudah; aman |
+
+**`matchDurationMinutes` (pertanyaan lanjutan).** Hari ini `decode` menerima `int` apa pun (`tournament_codec.dart:399`).
+Akibat nilai jahat: `0` → `~/ 0` melempar di `roundsLeftPerCourt` (`models.dart:1024`, tidak dijaga; `maxRounds` `:606`
+dan `group_stage.dart:185` sudah menjaga `<= 0`), jadi sheet Lanjutkan dan Tambah round (`capacityAhead`, `extraRounds`)
+crash; negatif membalik hitungan. Durasi 1 + booking 525.600 → `fit` ≈ 525.600 → `RoundPacker`/`extend`
+(`round_robin_generator.dart:81`, loop `while (schedule.rounds < fit)`) membuat ratusan ribu round. Rentang sah 5..180 dan
+kelipatan 5 tidak pernah tertulis di luar itu sejak 2.0.0, jadi validator boleh memakai rentang lebar tanpa menolak data
+sah. Usulan: (1) validator `1..1440` pada `matchDurationMinutes` (bukan kelipatan 5, supaya tidak mengikat ke aturan UI);
+tidak perlu minimum `bookingDurationMinutes` (0 aman: sisa 0, tidak ada pembagi). (2) Pembagian 1 menit ke atas
+tetap menyisakan jutaan round, jadi **sumber beku harus dijepit di kode**: `roundsLeftPerCourt` (`models.dart:1022-1025`,
+satu titik yang dipakai `capacityAhead`, `Fixed extraRounds`, `Sparing extraRounds`) dijepit ≤ `maxRoundNumber` (1000):
+round di atas 1000 tidak bisa disimpan juga (`canEncode`), jadi tidak mengubah perilaku sah. (3) Tes: durasi 0, −5, 1441
+→ `decode` null; 1 dan 1440 ok; durasi 1 + booking 525.600 → `extraRounds` selesai < 1 detik dan ≤ 1000 round.
+
+**Batas tambahan (review security CH-15, syarat #3; diperiksa dba 2026-12-13).** Nomor baris di bagian ini dan tabel
+di atas = commit `20f2433` (sebelum CH-1/CH-15 menggeser baris di `tournament_controller.dart`, `models.dart`,
+`manage_*_sheet.dart`). Semua usulan di bawah **tidak menolak data sah** sejak 2.0.0 dan dipasang di validator yang sama
+(`decode` + `canEncode`).
+
+| # | Dimensi | Usulan batas rusak | Penulis dan bukti | Hasil |
+|---|---|---|---|---|
+| 1 | `config.fixedPairs` (bila tidak null) | jumlah > `players.length ÷ 2` (dan > 64 sebagai jaring); anggota tidak unik; anggota tidak ada di `players`; `id` pasangan kembar | Acak: `PairGenerator.fromOrder` memartisi pemain (`pair_generator.dart:45-54`); manual: hanya pemain **belum berpasangan** yang bisa diketuk (`pair_setup_screen.dart:86-103`, `PairGenerator.manual` `pair_generator.dart:38`); Atur pasangan: `PairDraft.pair` hanya dari `unpaired` (`pair_draft.dart:127-146`), pemain pengganti masuk `config.players` lebih dulu (`tournament_controller.dart:503-508`), pasangan lama yang dipisah kembali ke `unpaired` (`:104-114`); jumlah pasangan ≤ 16 karena `playerCount` ≤ 32 (`pair_draft.dart:76,162-164`); Sparing: sama + sesama klub (`tournament_codec.dart:_isValidSparing`); Grup + Gugur sudah diperiksa GR9/GR6 (`tournament_codec.dart:195-206`). Mixed/Mexicano tidak menulis `fixedPairs` (`models.dart:551`) | **Aman**; maks nyata 16 pasangan |
+| 2a | `MatchGame.sets` | `length` > 5 atau sisi di luar 0..999 | satu-satunya penulis `submitScore(match.id, [score])` (`score_input_screen.dart:75`, `tournament_controller.dart:354`); `ScoreEntry` memagari tiap sisi ≤ `format.maxPerSide` = target (`score_entry.dart:94-110`) dan `ScoreRules.judge` menolak di luar target; target ≤ 99 (Americano); WO/Kosongkan/Hapus WO/tukar pemain/bagan hanya membawa `sets` lama atau `[]` (`models.dart:486-503`, `player_swap.dart:71`, `knockout_bracket.dart:363`). Hanya 0 atau 1 `SetScore` sejak 2.0.0 (`data.md` baris 14: format per set dihapus) | **Aman**; nyata: panjang ≤ 1, sisi ≤ 99 |
+| 2b | `config.format` | `!format.isValid` | tiga jalur: stepper `min: method.minTarget`/`max: method.maxTarget` (`konfigurasi_screen.dart:170,289`), `ScoreFormat(m, m.defaultTarget)` (`:276`), `forMexicano` (Americano 21 atau N sah, `models.dart:forMexicano`), pengaturan terakhir yang menolak `!isValid` (`last_settings.dart:136,156`). Rentang 2..9 / 1..15 / 2..99 tidak berubah sejak `1ffd12c` (2026-10-21, sebelum 2.0.0) | **Aman** |
+| 2c | Format babak gugur | `!isValidKnockout` | sudah GR8 di `_isValidGroupKnockout`; penulis `setPlayoffFormat` dan Konfigurasi (`playoff_format_sheet.dart:127,151`, `konfigurasi_screen.dart:379,394`) lewat stepper bermetode sama; `forKnockout` menaikkan N genap | **Aman**, sudah ada |
+| 3 | `Court.colorIndex` | di luar 0..9 | palet 10 warna (`mabar_theme.dart:67`, sejak 2.0.0 `78267c2`); penulis: `index % palette.length` (`konfigurasi_screen.dart:111`, `manage_courts_sheet.dart:102`), `CourtColorGrid` mengiterasi palet (`config_pickers.dart:184`), pengaturan terakhir `_maxColor = 9` (`last_settings.dart:29,165`) | **Aman**; indeks dibaca langsung `courtPalette[i]` (`schedule_match_row.dart:99`, dll), jadi di luar rentang = crash render |
+| 4 | `Tournament.createdAt` | tahun di luar **1969..9999** (`createdAt.year`) | satu penulis: `clockProvider()` = jam HP (`tournament_controller.dart:105`). Lantai 1969, bukan 2000: HP dengan RTC mati/direset memberi 1970 (waktu lokal di zona negatif jatuh di 1969) dan itu data sah yang tetap harus terbaca. Dengan lantai itu `elapsedMinutes` ≤ ±30 juta < batas `startMinute` 52.560.000 dan `createdAt.add(Duration(minutes: startMinute))` (`manage_courts_sheet.dart:33-34,108`) tetap di bawah tahun 10.100 | **Aman** dengan lantai 1969 (usulan 2000 **tidak aman** untuk jam HP yang direset); atas 9999 aman |
+| 5 | Urutan `matches` | `roundNumber` tidak naik (non-decreasing) menurut urutan list | `roundCount = matches.last.roundNumber` (`models.dart:841`, `round_robin_generator.dart:14`, `sparing_fixed_generator.dart:16`). Semua penulis menambah di **ujung** round terbesar atau memetakan di tempat: Buat round Mixed/Mexicano append (`tournament_controller.dart:159-162`); Batalkan round menyaring round terakhir (`:172-180`); Kelola court `_placeCourt` append match round terakhir (`:332-341`, `endless_round_generator.dart:536` `roundNumber: n`); hapus court menyaring (`:293-306`); Tambah round Fixed/Sparing append dengan `firstRound = roundCount + 1` (`round_robin_generator.dart:116`, `:535-545`); fase grup diurut `placed.sort` (`group_stage.dart:145`); bagan: `layout` round naik (`knockout_bracket.dart:244-274`) dan `build` menambah di ujung setelah `lastGroupRound` (`tournament_controller.dart:426-429`, GR menuntut `roundNumber > lastGroupRound`); `relayout` = match grup lalu gugur dari `layout` (`playoff_format.dart:76-96`); `resolve` memetakan di tempat (`knockout_bracket.dart:442-467`); tukar pemain, skor, WO, Kosongkan, Lanjutkan memetakan di tempat (`player_swap.dart`, `_updateMatch`, `resume`). Round-robin awal lewat `RoundPacker` menaikkan round (`round_robin_generator.dart:200-222`) | **Aman**: urut naik (boleh sama) selalu; di dalam satu round urutan `matchNumberInRound` tidak disyaratkan |
+
+Usulan final untuk spec 22.5.4 (tambahan baris, tech-lead yang mengubah spec): (1) `fixedPairs` non-null: `2 × pairs ≤ players` dan
+anggota unik dan semua di `players` dan `id` pasangan unik; (2) `sets.length ≤ 5`, tiap sisi 0..999, `config.format.isValid`;
+(3) `colorIndex` 0..9; (4) `createdAt.year` 1969..9999; (5) `matches` urut `roundNumber` tidak turun. Test: tiap baris di batas
+`ok` dan batas + 1 `null` untuk `decode` dan `canEncode`; fixture skema 2 yang ada tetap lolos; sisi 99 Americano, `fixedPairs`
+16 pasangan dan `createdAt` 1970-01-01 `ok`. Tidak ada simpanan sah yang tertolak, jadi tidak ada tambahan risiko residu.
+
+**Risiko residu (diterima tech-lead, keputusan 2026-12-10)**: simpanan ≤ 3.10 dengan > 128 pemain total (> 96 kali
+keluar + tambah dalam satu turnamen) atau nama > 1000 unit (paragraf tempel satu baris; nama turnamen 40 grapheme dengan
+tanda gabung/ZWJ buatan) **tidak terbaca lagi** (`decode` null, turnamen itu hilang, bukan crash). Nama yang terlalu
+panjang ditolak, bukan dipotong: `decode` tidak mengubah data. Tidak memerlukan keputusan host.
+
+Yang **tidak** terbatas oleh tabel (risiko residu, bukan penolakan): jumlah total match (≤ 1000 round × ≤ 10 = 10.000,
+dan payload relay ≤ 256 KB), jumlah entri `resting`/`bye`, panjang id (tidak dipakai UI).
+
+Test CH-15 dari temuan ini: nama turnamen 40 grapheme emoji (mis. 40 × 👨🏻‍👩🏻‍👧🏻‍👦🏻 = 760 unit, 40 × 🏴󠁧󠁢󠁥󠁮󠁧󠁿 = 560)
+`decode` ok; nama 1000 unit ok / 1001 null (pemain, court, klub, turnamen); Lanjutkan pada turnamen berumur 2 tahun (jam
+diinjeksi) lolos `canEncode`; total 128 ok / 129 null; booking 525.600 ok / 525.601 null; `startMinute` 52.560.000 ok /
++1 null; `clip` tidak membelah pasangan surrogate.
+
+### Risiko
+
+- Batas 22.5.4: risiko residu di "Batas ukuran 22.5.4" (> 128 pemain total atau nama > 1000 unit di simpanan ≤ 3.10 tidak
+  terbaca lagi). Penulis baru yang melewati batas membuat semua simpan gagal diam-diam (`canEncode`): setiap penulis nama
+  wajib lewat `TournamentLimits.clip`.
+- Tanpa atomisitas antar kunci di Hive web, dan tanpa `claimUndo`, putus di tengah klaim bisa menghilangkan turnamen
+  terakhir lama atau (urutan salah) membuat dua HP merasa host; mitigasi di atas.
+- Snapshot Hive per tab basi (sebelumnya sudah ada di dua tab app biasa); jalur klaim wajib membaca fresh.
+- Fallback memori membuat "tulisan gagal" tak terdeteksi → turnamen tak tersimpan di host baru; `canPromote`.
+- Penyimpanan Safari/Layar Utama/WebView di atas; belum diverifikasi.
+- Token `liveTrash` ada di Hive polos (setara token `live` yang sudah ada); tidak ada rahasia co-host di simpanan.
 
 ## Auto-save & resume
 

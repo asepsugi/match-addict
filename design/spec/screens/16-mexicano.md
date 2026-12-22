@@ -44,7 +44,7 @@ Komponen: `MabarAppBar`, `MabarButton`, `MabarIconButton`, `MabarActionBar`, `Ma
 
 Komponen: `MabarAppBar`, `MabarButton`, `MabarIconButton`, `MabarActionBar`, `MabarGroup / MabarRow`, `MabarGroupHeader`, `RoundTabs`, `MatchScoreRow`, `RestingList`, `MabarMenu`
 
-- Isi sama dengan menu Mixed (06i): Live score (12b, 12c), Kelola court (08e–08k, sama dengan Mixed; pemain yang langsung main disusun dari urutan Mexicano saat itu), Cara kerja Mexicano (16c), Akhiri turnamen (06e).
+- Isi sama dengan menu Mixed (06i): Live score (12b, 12c), Co-host (24b, 24i), Kelola court (08e–08k, sama dengan Mixed; pemain yang langsung main disusun dari urutan Mexicano saat itu), Cara kerja Mexicano (16c), Akhiri turnamen (06e).
 - Layar di belakangnya = 16b.
 
 ## 16e · Dialog · batalkan R2 Mexicano

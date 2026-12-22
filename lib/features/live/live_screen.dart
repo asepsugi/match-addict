@@ -10,6 +10,7 @@ import '../../models/models.dart';
 import '../schedule/schedule_fixed_screen.dart';
 import '../schedule/schedule_mixed_screen.dart';
 import '../schedule/tournament_controller.dart';
+import 'browser_page.dart';
 import 'live_view_controller.dart';
 import 'open_home.dart';
 
@@ -30,11 +31,13 @@ class LiveScreen extends ConsumerWidget {
     final status = ref.watch(liveViewProvider.select((v) => v?.status));
     final active = ref.watch(tournamentProvider);
     return switch (status) {
-      null || LiveViewStatus.gone => const _LiveMessage('Live tidak ditemukan'),
-      LiveViewStatus.unreadable => const _LiveMessage('Live tidak bisa dibuka'),
-      LiveViewStatus.noInternet ||
-      LiveViewStatus.retrying => _LiveNoInternet(retrying: status == LiveViewStatus.retrying),
-      _ when active == null => const _LiveLoading(),
+      null || LiveViewStatus.gone => const LiveMessage('Live tidak ditemukan'),
+      LiveViewStatus.unreadable => const LiveMessage('Live tidak bisa dibuka'),
+      LiveViewStatus.noInternet || LiveViewStatus.retrying => LiveNoInternet(
+        retrying: status == LiveViewStatus.retrying,
+        onRetry: () => unawaited(ref.read(liveViewProvider.notifier).retry()),
+      ),
+      _ when active == null => const LiveLoading(),
       _ =>
         active.config.mode == PartnerMode.fixed
             ? ScheduleFixedScreen(config: active.config)
@@ -59,9 +62,9 @@ class _Centered extends StatelessWidget {
   );
 }
 
-class _LiveMessage extends StatelessWidget {
+class LiveMessage extends StatelessWidget {
   final String title;
-  const _LiveMessage(this.title);
+  const LiveMessage(this.title, {super.key});
 
   @override
   Widget build(BuildContext context) => _Centered(
@@ -87,12 +90,14 @@ class _LiveMessage extends StatelessWidget {
 
 /// 12p / 12r: pola 12n (judul tengah + satu tombol sekunder kecil). "Coba lagi" memanggil cek yang sama dengan cek
 /// otomatis; saat mencoba tombol mati dan bola 18 berputar di kirinya. Judul `liveRegion` supaya dibacakan saat muncul.
-class _LiveNoInternet extends ConsumerWidget {
+/// Dipakai juga halaman co-host (22.7) dengan [onRetry] miliknya.
+class LiveNoInternet extends StatelessWidget {
   final bool retrying;
-  const _LiveNoInternet({required this.retrying});
+  final VoidCallback onRetry;
+  const LiveNoInternet({super.key, required this.retrying, required this.onRetry});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => _Centered(
+  Widget build(BuildContext context) => _Centered(
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -114,8 +119,8 @@ class _LiveNoInternet extends ConsumerWidget {
             label: 'Coba lagi',
             variant: MabarButtonVariant.secondary,
             small: true,
-            leading: retrying ? const _SpinningBall(size: 18) : null,
-            onPressed: retrying ? null : () => unawaited(ref.read(liveViewProvider.notifier).retry()),
+            leading: retrying ? const MabarSpinningBall(size: 18) : null,
+            onPressed: retrying ? null : onRetry,
           ),
         ),
       ],
@@ -123,45 +128,38 @@ class _LiveNoInternet extends ConsumerWidget {
   );
 }
 
-/// 12o: bola wordmark berputar sampai pengecekan pertama kembali (diam kalau animasi dimatikan).
-class _LiveLoading extends StatelessWidget {
-  const _LiveLoading();
+/// Link `#/host/…` tanpa internet (22.8b): status 12p; link tetap di address bar, jadi "Coba lagi" dan event `online`
+/// memuat ulang halaman dan boot mengulang GET-nya.
+class HostLinkOffline extends StatefulWidget {
+  const HostLinkOffline({super.key});
 
   @override
-  Widget build(BuildContext context) => const _Centered(child: _SpinningBall(size: 40));
+  State<HostLinkOffline> createState() => _HostLinkOfflineState();
 }
 
-/// Bola wordmark berputar (12o, 12r); diam kalau animasi dimatikan.
-class _SpinningBall extends StatefulWidget {
-  final double size;
-  const _SpinningBall({required this.size});
+class _HostLinkOfflineState extends State<HostLinkOffline> {
+  late final void Function() _unlisten;
 
   @override
-  State<_SpinningBall> createState() => _SpinningBallState();
-}
-
-class _SpinningBallState extends State<_SpinningBall> with SingleTickerProviderStateMixin {
-  late final _spin = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200));
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _spin.stop();
-    } else if (!_spin.isAnimating) {
-      _spin.repeat();
-    }
+  void initState() {
+    super.initState();
+    _unlisten = listenOnline(reloadPage);
   }
 
   @override
   void dispose() {
-    _spin.dispose();
+    _unlisten();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => RotationTransition(
-    turns: _spin,
-    child: MabarBall(size: widget.size),
-  );
+  Widget build(BuildContext context) => const LiveNoInternet(retrying: false, onRetry: reloadPage);
+}
+
+/// 12o: bola wordmark berputar sampai pengecekan pertama kembali (diam kalau animasi dimatikan).
+class LiveLoading extends StatelessWidget {
+  const LiveLoading({super.key});
+
+  @override
+  Widget build(BuildContext context) => const _Centered(child: MabarSpinningBall(size: 40));
 }

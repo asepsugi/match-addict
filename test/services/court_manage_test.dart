@@ -6,6 +6,7 @@ import 'package:match_addict/services/schedule/endless_round_generator.dart';
 import 'package:match_addict/services/storage/tournament_codec.dart';
 
 import '../hifi/screens/schedule_fixture.dart';
+import 'commit_result_helper.dart';
 
 /// Court di tengah turnamen Mixed (logic.md §10), dengan data frame 06p–06s / 08e–08k: jam mulai per court, kapan
 /// court baru dipakai, tambah/ubah/hapus court, dan Lanjutkan memakai rumus yang sama.
@@ -137,7 +138,7 @@ void main() {
       final controller = load(q, 62);
       expect(read().canRemoveCourt('c1'), isFalse, reason: 'bukan court terakhir, dan sudah punya skor');
       expect(read().canRemoveCourt('c2'), isTrue);
-      expect(controller.removeCourt('c2'), isTrue);
+      expect(wasSaved(controller.removeCourt('c2')), isTrue);
       expect(read().config.courts.map((c) => c.id), ['c1']);
       expect(read().matchesOfRound(5), hasLength(1));
       expect(read().restingPlayerIdsByRound[5], hasLength(6));

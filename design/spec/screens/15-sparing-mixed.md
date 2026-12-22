@@ -67,7 +67,7 @@ Komponen: `MabarAppBar`, `MabarButton`, `MabarIconButton`, `MabarActionBar`, `Ma
 
 Komponen: `MabarAppBar`, `MabarButton`, `MabarIconButton`, `MabarActionBar`, `MabarGroup / MabarRow`, `MabarGroupHeader`, `RoundTabs`, `MatchScoreRow`, `RestingList`, `MabarMenu`, `ClubScore`
 
-- Latar = 15b. Isi menu sama dengan 06i: Live score, Kelola court (15o), Cara kerja Mixed (15k), Akhiri turnamen (15h).
+- Latar = 15b. Isi menu sama dengan 06i: Live score, Co-host, Kelola court (15o), Cara kerja Mixed (15k), Akhiri turnamen (15h).
 
 ## 15h · Dialog · akhiri turnamen Mixed sparing
 

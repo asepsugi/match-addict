@@ -15,6 +15,7 @@ import '../hifi/screens/mexicano_fixture.dart';
 import '../hifi/screens/schedule_fixture.dart' show LoadedTournament, fixedTournament;
 import '../hifi/screens/sparing_mixed_fixture.dart';
 import 'player_swap_fixture.dart';
+import 'commit_result_helper.dart';
 
 /// Tukar pemain Mixed (logic.md §15, PRD §15): data 15A/15B/15C dan tabel AC-T.
 void main() {
@@ -50,7 +51,7 @@ void main() {
     test('AC-T2 Dewi → Budi di C2: slot sama, id pasangan dihitung ulang, C1 tidak berubah', () {
       final c = load(swap15A());
       final before = read();
-      expect(c.swapPlayer(matchId: 'm-r3-2', outId: 'Dewi', inId: 'Budi'), isTrue);
+      expect(wasSaved(c.swapPlayer(matchId: 'm-r3-2', outId: 'Dewi', inId: 'Budi')), isTrue);
       final after = read();
       final m = match(after, 'm-r3-2');
       expect([m.pair1.player1Id, m.pair1.player2Id], ['Budi', 'Eko'], reason: 'Budi di slot Dewi = player1Id');
@@ -88,7 +89,7 @@ void main() {
       final first = TournamentCodec.encode(read());
       c.swapPlayer(matchId: 'm-r3-2', outId: 'Dewi', inId: 'Budi');
       final swappedOnce = read();
-      expect(c.swapPlayer(matchId: 'm-r3-2', outId: 'Budi', inId: 'Dewi'), isTrue);
+      expect(wasSaved(c.swapPlayer(matchId: 'm-r3-2', outId: 'Budi', inId: 'Dewi')), isTrue);
       expect(TournamentCodec.encode(read()), first);
       expectSwapInvariants(swappedOnce, read(), matchId: 'm-r3-2', outId: 'Budi', inId: 'Dewi');
       fillLastRound(c);
@@ -113,7 +114,7 @@ void main() {
   group('AC-T7: 15B (17f)', () {
     test('Citra → Budi di C1, lalu R4–R6: istirahat R4 {Budi, Dewi}, selisih main 2 / 2 / 1', () {
       final c = load(swap15B());
-      expect(c.swapPlayer(matchId: 'm-r3-1', outId: 'Citra', inId: 'Budi'), isTrue);
+      expect(wasSaved(c.swapPlayer(matchId: 'm-r3-1', outId: 'Citra', inId: 'Budi')), isTrue);
       final after = read();
       final m = match(after, 'm-r3-1');
       expect([m.pair1.player1Id, m.pair1.player2Id], ['Budi', 'Indra'], reason: 'pernah partner di R2, tetap sah');
@@ -168,7 +169,7 @@ void main() {
         ]),
       );
       expect(restingOf(read(), 1), {'Indra', 'Joko'});
-      expect(c.swapPlayer(matchId: 'm-r1-1', outId: 'Andi', inId: 'Indra'), isTrue);
+      expect(wasSaved(c.swapPlayer(matchId: 'm-r1-1', outId: 'Andi', inId: 'Indra')), isTrue);
       expect(read().latePlayerIds, isEmpty);
       fillLastRound(c);
       c.generateNextRound();
@@ -182,10 +183,10 @@ void main() {
         swapMatch(1, 2, ('Eko', 'Fajar'), ('Gita', 'Hadi')),
       ], config: swapConfig(names: swapNames.take(9).toList()));
       final c = load(base);
-      expect(c.addPlayer('Joko'), isNull);
+      expect(errorOf(c.addPlayer('Joko')), isNull);
       final joko = read().config.players.last.id;
       expect(read().latePlayerIds, {joko});
-      expect(c.swapPlayer(matchId: 'm-r1-2', outId: 'Hadi', inId: joko), isTrue);
+      expect(wasSaved(c.swapPlayer(matchId: 'm-r1-2', outId: 'Hadi', inId: joko)), isTrue);
       final after = read();
       expect(after.latePlayerIds, isEmpty);
       expect(restingOf(after, 1), {'Indra', 'Hadi'});
@@ -210,10 +211,10 @@ void main() {
         withdrawn: {'Hadi'},
       );
       final c = load(base);
-      expect(c.reinstatePlayer('Hadi'), isNull);
+      expect(errorOf(c.reinstatePlayer('Hadi')), isNull);
       final before = read();
       expect(before.latePlayerIds, {'Hadi'}, reason: 'absen di R2 saja');
-      expect(c.swapPlayer(matchId: 'm-r2-1', outId: 'Andi', inId: 'Hadi'), isTrue);
+      expect(wasSaved(c.swapPlayer(matchId: 'm-r2-1', outId: 'Andi', inId: 'Hadi')), isTrue);
       expect(read().latePlayerIds, isEmpty);
       expectSwapInvariants(before, read(), matchId: 'm-r2-1', outId: 'Andi', inId: 'Hadi');
     });
@@ -238,7 +239,7 @@ void main() {
       final c = load(base);
       final before = read();
       expect(before.latePlayerIds, {'Hadi'});
-      expect(c.swapPlayer(matchId: 'm-r2-1', outId: 'Andi', inId: 'Hadi'), isTrue);
+      expect(wasSaved(c.swapPlayer(matchId: 'm-r2-1', outId: 'Andi', inId: 'Hadi')), isTrue);
       expect(read().latePlayerIds, {'Hadi'});
       expectSwapInvariants(before, read(), matchId: 'm-r2-1', outId: 'Andi', inId: 'Hadi');
     });
@@ -318,7 +319,7 @@ void main() {
       final c = load(active, at);
       final before = read();
       expect(PlayerSwap.apply(before, matchId: matchId, outId: outId, inId: inId), isNull);
-      expect(c.swapPlayer(matchId: matchId, outId: outId, inId: inId), isFalse);
+      expect(wasSaved(c.swapPlayer(matchId: matchId, outId: outId, inId: inId)), isFalse);
       expect(identical(read(), before), isTrue);
     }
 
@@ -370,7 +371,7 @@ void main() {
       expect(PlayerSwap.isSwappable(read(), m), isFalse);
       expect(PlayerSwap.canSwapTeam(read(), m, m.pair1), isFalse);
       final ended = read();
-      expect(c.swapPlayer(matchId: 'm-r3-2', outId: 'Budi', inId: 'Dewi'), isFalse);
+      expect(wasSaved(c.swapPlayer(matchId: 'm-r3-2', outId: 'Budi', inId: 'Dewi')), isFalse);
       expect(identical(read(), ended), isTrue);
       c.resume(const {}, from: ended);
       final back = match(read(), 'm-r3-2');
@@ -443,7 +444,7 @@ void main() {
       ], config: swapConfig(names: names12));
       final c = loadAt(a);
       expect(restingOf(read(), 2), {'Citra', 'Dewi', 'Gita', 'Hadi'});
-      expect(c.swapPlayer(matchId: 'm-r2-2', outId: 'Andi', inId: 'Citra'), isTrue);
+      expect(wasSaved(c.swapPlayer(matchId: 'm-r2-2', outId: 'Andi', inId: 'Citra')), isTrue);
       c.addCourt(name: '', colorIndex: 2, bookingMinutes: 120);
       final after = read();
       final added = after.matchesOfRound(2).last;
@@ -470,8 +471,8 @@ void main() {
       final q = read().restingPlayerIdsByRound[2]!.first;
       final p = added.pair1.player1Id;
       final others = swapPlayersOf(added).difference({p});
-      expect(c.swapPlayer(matchId: added.id, outId: p, inId: q), isTrue);
-      expect(c.removeCourt(court3), isTrue);
+      expect(wasSaved(c.swapPlayer(matchId: added.id, outId: p, inId: q)), isTrue);
+      expect(wasSaved(c.removeCourt(court3)), isTrue);
       final after = read();
       final resting = after.restingPlayerIdsByRound[2]!;
       expect(resting.length, 6);
@@ -488,15 +489,15 @@ void main() {
         swapMatch(1, 2, ('Eko', 'Fajar'), ('Gita', 'Hadi')),
       ], config: swapConfig(names: swapNames.take(9).toList()));
       final c = load(base);
-      expect(c.withdrawPlayer('Hadi'), isTrue);
-      expect(c.swapPlayer(matchId: 'm-r1-2', outId: 'Hadi', inId: 'Indra'), isTrue);
+      expect(wasSaved(c.withdrawPlayer('Hadi')), isTrue);
+      expect(wasSaved(c.swapPlayer(matchId: 'm-r1-2', outId: 'Hadi', inId: 'Indra')), isTrue);
       final after = read();
       expect(swapPlayersOf(match(after, 'm-r1-2')), contains('Indra'));
       expect(restingOf(after, 1), {'Hadi'}, reason: 'P yang dikeluarkan tetap dicatat (TU1)');
       expect(names(EndlessRoundGenerator.restingAfterLastRound(after, now).priority), isEmpty);
       expect(EndlessRoundGenerator.restingAfterLastRound(after, now).later, isEmpty);
       expect(after.latePlayerIds, isEmpty);
-      expect(c.reinstatePlayer('Hadi'), isNull);
+      expect(errorOf(c.reinstatePlayer('Hadi')), isNull);
       expect(read().latePlayerIds, isEmpty);
       final list = EndlessRoundGenerator.restingAfterLastRound(read(), now);
       expect(nameSet([...list.priority, ...list.later]), {'Hadi'});

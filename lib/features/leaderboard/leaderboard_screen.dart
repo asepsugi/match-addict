@@ -12,7 +12,7 @@ import '../../services/ranking/club_score.dart';
 import '../../services/ranking/group_knockout_ranking.dart';
 import '../../services/schedule/knockout_bracket.dart';
 import '../../services/ranking/ranking_calculator.dart';
-import '../live/live_view_controller.dart';
+import '../live/capabilities.dart';
 import '../schedule/club_score_view.dart';
 import '../schedule/sparing_providers.dart';
 import '../schedule/tournament_controller.dart';
@@ -63,7 +63,8 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     final active = ref.watch(tournamentProvider);
     if (active == null) return const Scaffold(backgroundColor: MabarColors.paper);
 
-    final watching = ref.watch(liveCodeProvider) != null;
+    // Penonton (live atau co-host yang dicabut) baca saja; HP co-host seperti host (Bagikan poster, keputusan 169).
+    final watching = ref.watch(capabilitiesProvider).readOnly;
     final method = ref.watch(rankingMethodProvider);
     final config = active.config;
     final format = config.format;

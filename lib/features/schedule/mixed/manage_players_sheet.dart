@@ -2,11 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/mabar_theme.dart';
+import '../../../core/widgets/mabar_ball.dart';
 import '../../../core/widgets/mabar_controls.dart';
 import '../../../core/widgets/mabar_group.dart';
 import '../../../core/widgets/mabar_inputs.dart';
 import '../../../core/widgets/mabar_layers.dart';
 import '../../../models/models.dart';
+import '../../../services/live/co_host.dart';
+import '../../../services/storage/tournament_limits.dart';
+import '../../live/commit_feedback.dart';
 import '../tournament_controller.dart';
 
 /// Sheet 08a "Kelola pemain" (Mixed) — tambah, keluarkan, atau kembalikan pemain tanpa mengulang
@@ -29,7 +33,7 @@ class _ManagePlayers extends ConsumerStatefulWidget {
   ConsumerState<_ManagePlayers> createState() => _ManagePlayersState();
 }
 
-class _ManagePlayersState extends ConsumerState<_ManagePlayers> {
+class _ManagePlayersState extends ConsumerState<_ManagePlayers> with CommitWaiting {
   final _name = TextEditingController();
   String? _error;
   // Sparing: klub tujuan pemain baru, tanpa pilihan awal (AC-S12).
@@ -43,10 +47,40 @@ class _ManagePlayersState extends ConsumerState<_ManagePlayers> {
 
   TournamentController get _controller => ref.read(tournamentProvider.notifier);
 
-  void _add() {
-    final error = _controller.addPlayer(_name.text, clubId: _clubId);
-    setState(() => _error = error);
-    if (error == null) _name.clear();
+  Future<void> _add() async {
+    if (saving) return;
+    String? error;
+    final result = await wait(
+      _controller.addPlayer(_name.text, clubId: _clubId).then((r) {
+        error = r.error;
+        return r.result;
+      }),
+    );
+    if (mounted) {
+      setState(() => _error = error);
+      // `invalid` tanpa pesan = penjaga batas (A-7): sama dengan 3.10, isian dikosongkan.
+      if (error == null && (result is CommitSaved || result is CommitInvalid)) _name.clear();
+    }
+    if (result is! CommitSaved) settleResult(result);
+  }
+
+  Future<void> _reinstate(String id) async {
+    if (saving) return;
+    String? error;
+    final result = await wait(
+      _controller.reinstatePlayer(id).then((r) {
+        error = r.error;
+        return r.result;
+      }),
+    );
+    if (mounted) setState(() => _error = error);
+    if (result is! CommitSaved) settleResult(result);
+  }
+
+  Future<void> _withdraw(String id) async {
+    if (saving) return;
+    final result = await wait(_controller.withdrawPlayer(id));
+    if (result is! CommitSaved) settleResult(result);
   }
 
   Widget _playerRow(ActiveTournament active, Player p) {
@@ -66,11 +100,7 @@ class _ManagePlayersState extends ConsumerState<_ManagePlayers> {
         // Mexicano: sudah melewatkan round → tanpa aksi (keputusan 29, 16g). Disembunyikan, bukan dicegat lewat nilai
         // balik `reinstatePlayer`, karena null berarti sukses maupun ditolak.
         trailing: active.canReinstate(p.id)
-            ? MabarRowAction(
-                label: 'Kembalikan',
-                restore: true,
-                onPressed: () => setState(() => _error = _controller.reinstatePlayer(p.id)),
-              )
+            ? MabarRowAction(label: 'Kembalikan', restore: true, onPressed: saving ? null : () => _reinstate(p.id))
             : null,
       );
     }
@@ -78,7 +108,7 @@ class _ManagePlayersState extends ConsumerState<_ManagePlayers> {
       title: p.name,
       trailing: MabarRowAction(
         label: 'Keluarkan',
-        onPressed: active.canWithdraw(p.id) ? () => _controller.withdrawPlayer(p.id) : null,
+        onPressed: active.canWithdraw(p.id) && !saving ? () => _withdraw(p.id) : null,
       ),
     );
   }
@@ -102,117 +132,132 @@ class _ManagePlayersState extends ConsumerState<_ManagePlayers> {
     // Mexicano: pemain tidak bisa ditambah (keputusan 27, 16f), jadi tanpa kotak nama, Tambah, dan catatan di bawahnya.
     final canAdd = active.config.mode == PartnerMode.mixed;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (canAdd) ...[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: MabarField(
-                  controller: _name,
-                  hint: 'Nama pemain baru',
-                  error: _error != null,
-                  textCapitalization: TextCapitalization.words,
-                  textInputAction: TextInputAction.done,
-                  // Enter = Tambah; isian tetap fokus untuk nama berikutnya.
-                  onSubmitted: (_) => _add(),
-                ),
-              ),
-              const SizedBox(width: 8),
-              // Sama tinggi dengan kolom nama di sebelahnya.
-              // Sparing, nama terisi tapi klub belum dipilih: tombol mati menulis alasannya (15z2, C-10).
-              MabarButton(
-                label: clubs != null && _clubId == null && _name.text.trim().isNotEmpty ? 'Pilih klub' : 'Tambah',
-                expand: false,
-                height: 48,
-                onPressed: clubs != null && (_clubId == null || _name.text.trim().isEmpty) ? null : _add,
-              ),
-            ],
-          ),
-          if (clubs != null) ...[
-            const SizedBox(height: 10),
-            MabarChipWrap(
+    return PopScope(
+      canPop: !saving,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (canAdd) ...[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final c in clubs)
-                  MabarChip(label: c.name, selected: _clubId == c.id, onTap: () => setState(() => _clubId = c.id)),
+                Expanded(
+                  child: MabarField(
+                    controller: _name,
+                    hint: 'Nama pemain baru',
+                    error: _error != null,
+                    textCapitalization: TextCapitalization.words,
+                    textInputAction: TextInputAction.done,
+                    // Enter = Tambah; isian tetap fokus untuk nama berikutnya.
+                    onSubmitted: (_) => _add(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                // Sama tinggi dengan kolom nama di sebelahnya.
+                // Sparing, nama terisi tapi klub belum dipilih: tombol mati menulis alasannya (15z2, C-10).
+                MabarButton(
+                  label: saving
+                      ? 'Menyimpan…'
+                      : clubs != null && _clubId == null && _name.text.trim().isNotEmpty
+                      ? 'Pilih klub'
+                      : 'Tambah',
+                  leading: saving ? const MabarSpinningBall(size: 20) : null,
+                  expand: false,
+                  height: 48,
+                  // A-7: mati di batas pemain total (tanpa teks baru).
+                  // Menyimpan: tombol tetap tampil aktif (bola berputar), ketukannya tak berbuat apa-apa.
+                  onPressed: saving
+                      ? () {}
+                      : active.config.players.length >= TournamentLimits.maxPlayersToAdd ||
+                            (clubs != null && (_clubId == null || _name.text.trim().isEmpty))
+                      ? null
+                      : _add,
+                ),
               ],
             ),
+            if (clubs != null) ...[
+              const SizedBox(height: 10),
+              MabarChipWrap(
+                children: [
+                  for (final c in clubs)
+                    MabarChip(label: c.name, selected: _clubId == c.id, onTap: () => setState(() => _clubId = c.id)),
+                ],
+              ),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Text(
+                  _error!,
+                  style: small.copyWith(color: MabarColors.clay, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+            const SizedBox(height: 16),
           ],
-          if (_error != null) ...[
-            const SizedBox(height: 10),
+          if (clubs == null)
+            MabarSection(
+              header: MabarGroupLabel(
+                withdrawn.isEmpty
+                    ? '$activeCount pemain aktif'
+                    : '$activeCount pemain aktif · ${withdrawn.length} keluar',
+              ),
+              child: MabarGroup(
+                color: MabarColors.paper,
+                children: [for (final p in active.config.players) _playerRow(active, p)],
+              ),
+            )
+          else
+            for (final club in clubs) ...[
+              Builder(
+                builder: (_) {
+                  final members = [
+                    for (final p in active.config.players)
+                      if (p.clubId == club.id) p,
+                  ];
+                  final out = members.where((p) => withdrawn.contains(p.id)).length;
+                  final activeInClub = members.length - out;
+                  // Keluarkan mati karena klub (bukan karena total 4): alasannya di bawah daftar klub itu. Batasnya dari
+                  // `canWithdraw`, tidak dihitung ulang di sini.
+                  final clubBlocked =
+                      activeCount > 4 && members.any((p) => !withdrawn.contains(p.id) && !active.canWithdraw(p.id));
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      MabarSection(
+                        header: MabarGroupLabel(
+                          out == 0
+                              ? '${club.name} · $activeInClub aktif'
+                              : '${club.name} · $activeInClub aktif · $out keluar',
+                        ),
+                        child: MabarGroup(
+                          color: MabarColors.paper,
+                          children: [for (final p in members) _playerRow(active, p)],
+                        ),
+                      ),
+                      if (clubBlocked) ...[
+                        const SizedBox(height: 8),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: Text('Butuh minimal 2 pemain per klub', style: small),
+                        ),
+                      ],
+                      const SizedBox(height: 16),
+                    ],
+                  );
+                },
+              ),
+            ],
+          if (activeCount <= 4) ...[
+            const SizedBox(height: 16),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Text(
-                _error!,
-                style: small.copyWith(color: MabarColors.clay, fontWeight: FontWeight.w600),
-              ),
+              child: Text('Butuh minimal 4 pemain', style: small),
             ),
           ],
-          const SizedBox(height: 16),
         ],
-        if (clubs == null)
-          MabarSection(
-            header: MabarGroupLabel(
-              withdrawn.isEmpty
-                  ? '$activeCount pemain aktif'
-                  : '$activeCount pemain aktif · ${withdrawn.length} keluar',
-            ),
-            child: MabarGroup(
-              color: MabarColors.paper,
-              children: [for (final p in active.config.players) _playerRow(active, p)],
-            ),
-          )
-        else
-          for (final club in clubs) ...[
-            Builder(
-              builder: (_) {
-                final members = [
-                  for (final p in active.config.players)
-                    if (p.clubId == club.id) p,
-                ];
-                final out = members.where((p) => withdrawn.contains(p.id)).length;
-                final activeInClub = members.length - out;
-                // Keluarkan mati karena klub (bukan karena total 4): alasannya di bawah daftar klub itu. Batasnya dari
-                // `canWithdraw`, tidak dihitung ulang di sini.
-                final clubBlocked =
-                    activeCount > 4 && members.any((p) => !withdrawn.contains(p.id) && !active.canWithdraw(p.id));
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    MabarSection(
-                      header: MabarGroupLabel(
-                        out == 0
-                            ? '${club.name} · $activeInClub aktif'
-                            : '${club.name} · $activeInClub aktif · $out keluar',
-                      ),
-                      child: MabarGroup(
-                        color: MabarColors.paper,
-                        children: [for (final p in members) _playerRow(active, p)],
-                      ),
-                    ),
-                    if (clubBlocked) ...[
-                      const SizedBox(height: 8),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: Text('Butuh minimal 2 pemain per klub', style: small),
-                      ),
-                    ],
-                    const SizedBox(height: 16),
-                  ],
-                );
-              },
-            ),
-          ],
-        if (activeCount <= 4) ...[
-          const SizedBox(height: 16),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text('Butuh minimal 4 pemain', style: small),
-          ),
-        ],
-      ],
+      ),
     );
   }
 }

@@ -11,12 +11,18 @@ import '../../core/widgets/mabar_layers.dart';
 import '../../models/models.dart';
 import '../../services/ranking/club_score.dart';
 import '../../services/schedule/knockout_bracket.dart';
+import '../live/co_host_mode.dart';
+import '../live/handover.dart';
+import '../live/host_link_notice.dart';
+import '../live/live_host_controller.dart';
+import '../live/shared_sync.dart';
 import '../schedule/mixed/resume_tournament_sheet.dart';
 import '../schedule/sparing_providers.dart';
 import '../schedule/tournament_controller.dart';
 import '../share/share_content.dart';
 import 'app_install.dart';
 import 'ios_install_sheet.dart';
+import 'start_new_dialog.dart';
 import 'widgets/court_banner.dart';
 import 'widgets/home_panel.dart';
 
@@ -37,6 +43,18 @@ class HomeScreen extends ConsumerStatefulWidget {
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// Null = belum diubah host: ikut turnamen berjalan, lalu turnamen terakhir, lalu Tennis.
   SportType? _picked;
+
+  @override
+  void initState() {
+    super.initState();
+    // 24bf: link host ditolak karena turnamen lain berjalan; `main()` sudah menghapus penandanya, jadi sekali saja.
+    if (ref.read(hostLinkNoticeProvider)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        showMabarToast(context, 'Ada turnamen berjalan · Serah terima host tertunda', icon: MabarIcons.info);
+      });
+    }
+  }
 
   SportType _sport(ActiveTournament? active, ActiveTournament? last) =>
       _picked ?? active?.config.sport ?? last?.config.sport ?? SportType.tennis;
@@ -86,22 +104,37 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// Slot turnamen aktif cuma satu, jadi memulai turnamen baru membuang yang sedang berjalan; dialog 01h
   /// menyebut turnamen mana yang akan hilang.
   Future<void> _start(SportType sport, ActiveTournament? active) async {
-    if (active != null) {
-      final replace = await showMabarConfirm(
+    // Turnamen yang sudah diakhiri dengan co-host yang slotnya masih terisi: dialog serah juga (19O, keputusan 177,
+    // 22.8a "juga dari slot terakhir"). Turnamennya bisa di slot aktif atau sudah pindah ke terakhir (`close()`, 22.4a):
+    // yang dicari yang id-nya = `LiveSession.tournamentId`.
+    final rows = ref.read(handoverProvider.notifier).rows();
+    final target = active ?? (rows == null ? null : _handoverTarget());
+    if (target != null && (active != null || rows != null)) {
+      final proceed = await showStartNewDialog(
         context,
-        title: 'Mulai turnamen baru?',
-        message:
-            'Turnamen yang berjalan akan dihapus:\n'
-            '${_label(active)}, ${KnockoutBracket.roundTitle(active, active.currentRound)}',
-        confirmLabel: 'Hapus & mulai baru',
-        destructive: true,
+        turnamen: active == null
+            ? _label(target)
+            : '${_label(target)}, ${KnockoutBracket.roundTitle(target, target.currentRound)}',
+        archived: active == null,
+        rows: rows,
       );
-      if (!replace) return;
+      if (!proceed) return;
+      // Tanpa host baru: co-host dicabut (no-op kalau sudah diserahkan atau turnamen berjalan, live-nya dihapus sendiri).
+      await ref.read(liveHostProvider.notifier).startWithoutHandover();
+      if (!mounted) return;
     }
     // Turnamen yang sudah diakhiri tidak dibuang: pindah ke turnamen terakhir, sama dengan "Selesai" di Bagikan.
     final controller = ref.read(tournamentProvider.notifier);
     if (ref.read(tournamentProvider)?.tournament.isFinished ?? false) await controller.close();
     if (mounted) context.push('/setup-peserta', extra: sport);
+  }
+
+  ActiveTournament? _handoverTarget() {
+    final id = ref.read(liveSessionProvider)?.tournamentId;
+    for (final t in [ref.read(tournamentProvider), ref.read(lastFinishedProvider)]) {
+      if (t != null && t.tournament.isFinished && t.tournament.id == id) return t;
+    }
+    return null;
   }
 
   Future<void> _resumeLast(ActiveTournament last) async {
@@ -115,6 +148,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     // Turnamen yang belum ditutup, dibaca dari device saat app dibuka. Yang sudah diakhiri bukan turnamen berjalan
     // lagi: tampil sebagai turnamen terakhir, seperti sesudah "Selesai" di Bagikan.
     final stored = ref.watch(tournamentProvider);
+    // Toast global untuk aksi co-host yang selesai di belakang layar: serah (pelepasan) dan data tidak sah (24as). Home
+    // tetap terpasang di bawah layar lain, jadi toast muncul di mana pun host berada.
+    ref.listen(handedOverNoticeProvider, (_, notice) {
+      // Slot dari amplop `handed`, atau dari serah yang sedang berjalan di HP ini: teks selalu menyebut nomornya.
+      final slot = notice?.slot;
+      if (slot != null) showMabarToast(context, 'Diserahkan ke Co-host $slot');
+    });
+    ref.listen(invalidDataNoticeProvider, (prev, next) {
+      if (next > (prev ?? 0)) showMabarToast(context, 'Co-host dicabut · perubahan tidak sah', icon: MabarIcons.info);
+    });
+    // Baris pasang disembunyikan selama browser ini memegang turnamen hasil serah (keputusan 177).
+    final promoted = ref.watch(coHostPromotedProvider);
     final ended = stored?.tournament.isFinished ?? false;
     final active = ended ? null : stored;
     // Turnamen terakhir; hanya Mixed yang bisa dilanjutkan, dan tidak tampil bersama turnamen berjalan.
@@ -127,6 +172,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ? ClubResult.of(last)
         : null;
     final installMode = ref.watch(appInstallModeProvider);
+    // Klaim serah tertunda = baca saja (22.8a langkah 6): Mulai turnamen, Lanjutkan, dan turnamen terakhir disembunyikan.
+    final readOnly = ref.watch(claimPendingProvider);
 
     final banner = CourtBanner(
       // Turnamen berjalan: banner mengikuti turnamen itu, bukan pilihan di panel.
@@ -157,7 +204,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               matches: '${active.playedMatchCount} dari ${active.matches.length} match',
               // Config dioper apa adanya supaya `startIfNeeded` mengenalinya sebagai turnamen yang sama
               // (perbandingannya `identical`) dan tidak menimpa state.
-              onContinue: () => context.push('/schedule', extra: active.config),
+              onContinue: readOnly ? null : () => context.push('/schedule', extra: active.config),
             ),
     );
 
@@ -166,9 +213,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       builder: (context, mode, _) => HomePanel(
         sport: sport,
         onSport: (s) => setState(() => _picked = s),
-        onStart: () => _start(sport, active),
+        onStart: readOnly ? null : () => _start(sport, active),
         rows: [
-          if (active == null && last != null && last.config.mode.isEndless)
+          if (!readOnly && active == null && last != null && last.config.mode.isEndless)
             MabarRow(
               padded: true,
               leading: const MabarRowIcon(MabarIcons.clockCounterClockwise),
@@ -179,7 +226,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               chevron: true,
               onTap: () => _resumeLast(last),
             ),
-          if (mode != AppInstallMode.none)
+          if (mode != AppInstallMode.none && !promoted)
             MabarRow(
               padded: true,
               leading: const MabarRowIcon(MabarIcons.deviceMobile),

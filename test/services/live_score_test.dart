@@ -1,11 +1,8 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:match_addict/features/live/live_host_controller.dart';
 import 'package:match_addict/features/live/live_view_controller.dart';
 import 'package:match_addict/features/schedule/tournament_controller.dart';
@@ -15,52 +12,10 @@ import 'package:match_addict/services/storage/tournament_codec.dart';
 import 'package:match_addict/services/storage/tournament_store.dart';
 
 import '../hifi/screens/schedule_fixture.dart';
+import 'fake_relay.dart';
 
 /// Live score (PRD §13, logic.md §11): klien relay, pengiriman dari HP host, dan halaman penonton, di atas relay
-/// tiruan yang meniru `relay/src/index.js` (diuji sendiri lewat `relay/smoke.sh`).
-class FakeRelay {
-  final lives = <String, ({String token, int rev, String payload})>{};
-  final log = <String>[];
-  bool offline = false;
-
-  /// Relay menolak payload > MAX_BYTES (W7): 413 untuk POST dan PUT.
-  bool tooLarge = false;
-  var _created = 0;
-
-  late final client = MockClient((req) async {
-    if (offline) throw http.ClientException('tidak ada internet');
-    final segments = req.url.pathSegments;
-    log.add([req.method, ...segments.skip(1)].join(' '));
-    if (tooLarge && (req.method == 'POST' || req.method == 'PUT')) return http.Response('', 413);
-    if (segments.length == 1) {
-      final code = 'K7Q2M${'XYZ'[_created++]}';
-      lives[code] = (token: 'rahasia-$code', rev: 1, payload: req.body);
-      return http.Response(jsonEncode({'code': code, 'token': 'rahasia-$code'}), 201);
-    }
-    final code = segments[1];
-    final live = lives[code];
-    if (live == null) return http.Response('', req.method == 'DELETE' ? 204 : 404);
-    if (req.method != 'GET' && req.headers['Authorization'] != 'Bearer ${live.token}') return http.Response('', 403);
-    switch (req.method) {
-      case 'GET':
-        if (req.url.queryParameters['since'] == '${live.rev}') return http.Response('', 204);
-        return http.Response(jsonEncode({'rev': live.rev, 'payload': live.payload}), 200);
-      case 'PUT':
-        lives[code] = (token: live.token, rev: live.rev + 1, payload: req.body);
-      case 'DELETE':
-        lives.remove(code);
-    }
-    return http.Response('', 204);
-  });
-
-  /// Host lain (atau HP ini) mengirim turnamen baru ke [code].
-  void hostSends(String code, String payload) {
-    final live = lives[code]!;
-    lives[code] = (token: live.token, rev: live.rev + 1, payload: payload);
-  }
-
-  ActiveTournament? latest(String code) => TournamentCodec.decode(lives[code]?.payload);
-}
+/// tiruan ([FakeRelay]) yang meniru `relay/src/index.js` (diuji sendiri lewat `relay/smoke.sh`).
 
 TournamentConfig _config() => TournamentConfig(
   sport: SportType.padel,
@@ -94,17 +49,17 @@ void main() {
     test('buat, kirim, ambil sejak rev, hapus', () async {
       final fake = FakeRelay();
       final relay = LiveRelay(base: Uri.parse('https://relay.test'), client: fake.client);
-      final created = await relay.create('{"schema":2}');
+      final created = await relay.create('{"schema":2,"tournament":{}}');
       expect(created.code, 'K7Q2MX');
 
       final first = await relay.fetch(created.code) as LiveSnapshot;
-      expect((first.rev, first.payload), (1, '{"schema":2}'));
+      expect((first.rev, first.payload), (1, '{"schema":2,"tournament":{}}'));
       expect(await relay.fetch(created.code, since: 1), isA<LiveUnchanged>());
 
-      await relay.push(created.code, created.token, '{"schema":2,"x":1}');
+      await relay.push(created.code, created.token, '{"schema":2,"tournament":{},"x":1}');
       expect((await relay.fetch(created.code, since: 1) as LiveSnapshot).rev, 2);
       await expectLater(
-        relay.push(created.code, 'token-orang-lain', '{}'),
+        relay.push(created.code, 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', '{}'),
         throwsA(isA<LiveRelayException>().having((e) => e.status, 'status', 403)),
       );
 
@@ -334,7 +289,11 @@ void main() {
 
     setUp(() {
       fake = FakeRelay();
-      fake.lives['K7Q2MX'] = (token: 'rahasia', rev: 1, payload: TournamentCodec.encode(first));
+      fake.lives['K7Q2MX'] = (
+        token: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        rev: 1,
+        payload: TournamentCodec.encode(first),
+      );
     });
 
     LiveViewStatus? status(ProviderContainer c) => c.read(liveViewProvider)?.status;
@@ -458,7 +417,11 @@ void main() {
     });
 
     testWidgets('data dari versi app lain: tidak bisa dibuka', (tester) async {
-      fake.lives['K7Q2MX'] = (token: 'rahasia', rev: 1, payload: '{"schema":1,"tournament":{}}');
+      fake.lives['K7Q2MX'] = (
+        token: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        rev: 1,
+        payload: '{"schema":1,"tournament":{}}',
+      );
       final c = watch(tester);
       await tester.pump();
       expect(status(c), LiveViewStatus.unreadable);

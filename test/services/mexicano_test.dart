@@ -9,6 +9,7 @@ import 'package:match_addict/services/schedule/endless_round_generator.dart';
 import 'package:match_addict/services/storage/tournament_codec.dart';
 
 import '../hifi/screens/schedule_fixture.dart';
+import 'commit_result_helper.dart';
 
 /// Mexicano (PRD §14, design/spec/logic.md §14.1–§14.4): urutan dari Klasemen Total Point, susunan A/B/C, undian
 /// terkunci yang sama dengan prioritas main, dan turunan controller (Batalkan, Kembalikan, Kelola court, kill app).
@@ -570,7 +571,7 @@ void main() {
       expect(_round(read().matches, 3), r3);
       expect(read().restingPlayerIdsByRound[3], resting3);
       controller.cancelLastRound();
-      expect(controller.withdrawPlayer('Gita'), isTrue);
+      expect(wasSaved(controller.withdrawPlayer('Gita')), isTrue);
       final before = read();
       controller.generateNextRound();
       final again = read().matchesOfRound(3);
@@ -629,19 +630,19 @@ void main() {
       start(_names14b);
       scoreLast();
       controller.generateNextRound();
-      expect(controller.withdrawPlayer('Gita'), isTrue);
+      expect(wasSaved(controller.withdrawPlayer('Gita')), isTrue);
       expect(read().canReinstate('Gita'), isTrue);
       expect(read().canReinstate('Andi'), isFalse, reason: 'tidak keluar');
       scoreLast();
       controller.generateNextRound();
       expect(read().canReinstate('Gita'), isFalse);
       final blocked = read();
-      expect(controller.reinstatePlayer('Gita'), isNull);
+      expect(errorOf(controller.reinstatePlayer('Gita')), isNull);
       expect(identical(read(), blocked), isTrue, reason: 'ditolak tanpa mengubah state');
       expect(read().withdrawnPlayerIds, {'Gita'});
       controller.cancelLastRound();
       expect(read().canReinstate('Gita'), isTrue);
-      expect(controller.reinstatePlayer('Gita'), isNull);
+      expect(errorOf(controller.reinstatePlayer('Gita')), isNull);
       expect(read().withdrawnPlayerIds, isEmpty);
       expect(read().latePlayerIds, isEmpty);
     });
@@ -649,11 +650,11 @@ void main() {
     test('AC-M16 Mexicano: tambah pemain tidak ada, Keluarkan mati saat aktif 4', () {
       start(['Andi', 'Budi', 'Citra', 'Dewi', 'Eko']);
       final before = read();
-      expect(controller.addPlayer('Fajar'), isNull);
+      expect(errorOf(controller.addPlayer('Fajar')), isNull);
       expect(identical(read(), before), isTrue);
-      expect(controller.withdrawPlayer('Eko'), isTrue);
+      expect(wasSaved(controller.withdrawPlayer('Eko')), isTrue);
       expect(read().canWithdraw('Dewi'), isFalse);
-      expect(controller.withdrawPlayer('Dewi'), isFalse);
+      expect(wasSaved(controller.withdrawPlayer('Dewi')), isFalse);
     });
 
     test(

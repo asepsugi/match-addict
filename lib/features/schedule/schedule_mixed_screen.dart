@@ -10,8 +10,14 @@ import '../../core/widgets/mabar_layers.dart';
 import '../../models/models.dart';
 import '../../services/schedule/endless_round_generator.dart';
 import '../../services/schedule/player_swap.dart';
+import '../../services/live/co_host.dart';
+import '../live/capabilities.dart';
+import '../live/commit_feedback.dart';
+import '../live/schedule_tag.dart';
+import '../../core/widgets/mabar_ball.dart';
+import '../live/co_host_sheet.dart';
 import '../live/live_score.dart';
-import '../live/live_view_controller.dart';
+import '../live/shared_sync.dart';
 import 'club_score_view.dart';
 import 'mixed/manage_courts_sheet.dart';
 import 'mixed/manage_players_sheet.dart';
@@ -26,7 +32,7 @@ import 'widgets/resting_list.dart';
 import 'widgets/round_tabs.dart';
 import 'widgets/schedule_match_row.dart';
 
-enum _MenuAction { live, courts, guide, finish }
+enum _MenuAction { live, coHost, courts, guide, leave, finish }
 
 /// Screen 06 · Jadwal Mixed — round dibuat satu per satu. Tab default = round terakhir; tombol bawah
 /// selalu untuk round berikutnya dan menulis alasannya kalau belum bisa. Di halaman penonton (12h) baca saja.
@@ -44,12 +50,16 @@ class _ScheduleMixedScreenState extends ConsumerState<ScheduleMixedScreen> {
   int? _selectedRound;
   MinuteTicker? _clock;
 
+  /// Mode bersama: "Buat R…" menunggu relay (24u); mode sendiri sinkron, tidak pernah true.
+  bool _creating = false;
+
   @override
   void initState() {
     super.initState();
     // Provider tidak boleh diubah selama widget sedang dibangun, jadi turnamen dimulai sesudah frame ini.
     Future.microtask(() {
-      if (!mounted || ref.read(liveCodeProvider) != null) return;
+      // Hanya HP host yang menyiapkan turnamen; penonton dan co-host membaca yang sudah ada.
+      if (!mounted || ref.read(capabilitiesProvider).role != AppRole.host) return;
       final before = ref.read(tournamentProvider);
       ref.read(tournamentProvider.notifier).startIfNeeded(widget.config);
       final after = ref.read(tournamentProvider);
@@ -74,10 +84,12 @@ class _ScheduleMixedScreenState extends ConsumerState<ScheduleMixedScreen> {
   }
 
   Future<void> _openMenu(BuildContext anchor, ActiveTournament active) async {
+    final coHost = ref.read(capabilitiesProvider).role == AppRole.coHost;
     final picked = await showMabarMenu<_MenuAction>(
       anchor,
       items: [
         liveScoreMenuItem(ref, _MenuAction.live),
+        ?coHostMenuItem(ref, _MenuAction.coHost),
         if (active.canManageCourts)
           const MabarMenuItem(icon: MabarIcons.squareSplitHorizontal, label: 'Kelola court', value: _MenuAction.courts),
         MabarMenuItem(
@@ -85,13 +97,21 @@ class _ScheduleMixedScreenState extends ConsumerState<ScheduleMixedScreen> {
           label: active.config.mode == PartnerMode.mexicano ? 'Cara kerja Mexicano' : 'Cara kerja Mixed',
           value: _MenuAction.guide,
         ),
-        if (!active.tournament.isFinished)
+        // HP co-host (24q): memutus HP itu saja, turnamen host tidak berubah; Akhiri langsung di bawahnya tanpa garis.
+        if (coHost)
           const MabarMenuItem(
+            icon: MabarIcons.house,
+            label: 'Keluar & mulai baru',
+            value: _MenuAction.leave,
+            dividerBefore: true,
+          ),
+        if (!active.tournament.isFinished)
+          MabarMenuItem(
             icon: MabarIcons.flag,
             label: 'Akhiri turnamen',
             value: _MenuAction.finish,
             danger: true,
-            dividerBefore: true,
+            dividerBefore: !coHost,
           ),
       ],
     );
@@ -99,14 +119,26 @@ class _ScheduleMixedScreenState extends ConsumerState<ScheduleMixedScreen> {
     switch (picked) {
       case _MenuAction.live:
         await openLiveScore(context, ref);
+      case _MenuAction.coHost:
+        await showCoHostSheet(context);
       case _MenuAction.courts:
         await showManageCourtsSheet(context);
       case _MenuAction.guide:
         await _showGuide(active);
+      case _MenuAction.leave:
+        await confirmLeaveCoHost(context);
       case _MenuAction.finish:
-        if (!await confirmFinishTournament(context, active)) return;
-        ref.read(tournamentProvider.notifier).finishNow();
-        if (mounted) context.push('/leaderboard');
+        final finished = await confirmFinishTournament(
+          context,
+          active,
+          () => ref.read(tournamentProvider.notifier).finishNow(),
+        );
+        if (finished == null || !mounted) return;
+        if (finished is! CommitSaved) {
+          settleCommit(context, ref, finished);
+          return;
+        }
+        context.push('/leaderboard');
       case null:
     }
   }
@@ -115,15 +147,20 @@ class _ScheduleMixedScreenState extends ConsumerState<ScheduleMixedScreen> {
       ? showMexicanoGuideSheet(context, active)
       : showMixedGuideSheet(context, active);
 
-  void _generateNext() {
-    ref.read(tournamentProvider.notifier).generateNextRound();
+  Future<void> _generateNext() async {
+    final result = await awaitCommit(ref.read(tournamentProvider.notifier).generateNextRound(), (waiting) {
+      if (mounted) setState(() => _creating = waiting);
+    });
+    if (!mounted) return;
+    // Bentrok "R5 sudah dibuat di HP lain" (24z): tab ikut data baru, toast dari hasilnya.
+    if (result is! CommitSaved) settleCommit(context, ref, result);
     setState(() => _selectedRound = null);
   }
 
   Future<void> _cancelLastRound(int round) async {
     // Mexicano tidak bisa menambah pemain (keputusan 27): dialognya menyebut keluarkan pemain atau ubah skor (16e).
     final mexicano = widget.config.mode == PartnerMode.mexicano;
-    final ok = await showMabarConfirm(
+    final result = await showCommitConfirm(
       context,
       title: 'Batalkan R$round?',
       message: mexicano
@@ -131,9 +168,13 @@ class _ScheduleMixedScreenState extends ConsumerState<ScheduleMixedScreen> {
           : 'Jadwal R$round dihapus. Tambahkan pemain yang baru datang lewat Kelola pemain, lalu tekan "Buat R$round" lagi.',
       confirmLabel: 'Batalkan R$round',
       destructive: true,
+      commit: () => ref.read(tournamentProvider.notifier).cancelLastRound(),
     );
-    if (!ok) return;
-    ref.read(tournamentProvider.notifier).cancelLastRound();
+    if (result == null || !mounted) return;
+    if (result is! CommitSaved) {
+      settleCommit(context, ref, result);
+      return;
+    }
     setState(() => _selectedRound = null);
   }
 
@@ -142,7 +183,12 @@ class _ScheduleMixedScreenState extends ConsumerState<ScheduleMixedScreen> {
     final active = ref.watch(tournamentProvider);
     if (active == null || active.roundCount == 0) return const Scaffold(backgroundColor: MabarColors.paper);
 
-    final watching = ref.watch(liveCodeProvider) != null;
+    final caps = ref.watch(capabilitiesProvider);
+    final watching = caps.readOnly;
+    final isHost = caps.role == AppRole.host;
+    final versionMismatch = ref.watch(sharedSyncViewProvider.select((v) => v?.status)) == SyncStatus.versionMismatch;
+    // HP host bertag co-host dan diakhiri: subjudul tanpa olahraga (24aq).
+    final hostTagged = isHost && ref.watch(coHostCountProvider) > 0;
     final clubScore = ref.watch(clubScoreProvider);
     final now = ref.read(clockProvider)();
     final finished = active.tournament.isFinished;
@@ -216,6 +262,8 @@ class _ScheduleMixedScreenState extends ConsumerState<ScheduleMixedScreen> {
         icon: MabarIcons.clock,
         onPressed: () => showResumeTournamentSheet(context, active),
       );
+    } else if (_creating) {
+      primary = MabarButton(label: 'Membuat R${last + 1}…', leading: const MabarSpinningBall(size: 20), onPressed: () {});
     } else if (pending > 0) {
       primary = MabarButton(
         label: 'Buat R${last + 1}',
@@ -239,7 +287,7 @@ class _ScheduleMixedScreenState extends ConsumerState<ScheduleMixedScreen> {
     }
 
     return ScheduleBackToHome(
-      enabled: !watching,
+      enabled: isHost,
       child: Scaffold(
         backgroundColor: MabarColors.paper,
         body: Column(
@@ -247,9 +295,14 @@ class _ScheduleMixedScreenState extends ConsumerState<ScheduleMixedScreen> {
           children: [
             MabarAppBar(
               title: 'Round $selected',
-              subtitle: scheduleSubtitle(active, named: watching),
-              onBack: watching ? null : () => context.go('/'),
+              subtitle: scheduleSubtitle(
+                active,
+                named: watching && !versionMismatch,
+                withSport: !(hostTagged && finished),
+              ),
+              onBack: isHost ? () => context.go('/') : null,
               actions: [
+                ScheduleTag(hideLive: active.isFinal(now)),
                 if (!watching)
                   Builder(
                     builder: (anchor) => MabarIconButton(
@@ -257,9 +310,7 @@ class _ScheduleMixedScreenState extends ConsumerState<ScheduleMixedScreen> {
                       semanticLabel: 'Menu',
                       onPressed: () => _openMenu(anchor, active),
                     ),
-                  )
-                else if (!active.isFinal(now))
-                  const LiveTag(),
+                  ),
               ],
             ),
             RoundTabs(

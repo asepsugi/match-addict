@@ -12,6 +12,8 @@ import '../../../services/pairing/pair_draft.dart';
 import '../../../services/schedule/round_robin_generator.dart';
 import '../../../services/schedule/sparing_fixed_generator.dart';
 import '../../pair_edit/pair_edit_screen.dart';
+import '../../../core/widgets/mabar_ball.dart';
+import '../../live/commit_feedback.dart';
 import '../tournament_controller.dart';
 import '../widgets/extend_sheet_parts.dart';
 
@@ -38,7 +40,7 @@ class AddRoundsSheet extends ConsumerStatefulWidget {
   ConsumerState<AddRoundsSheet> createState() => _AddRoundsSheetState();
 }
 
-class _AddRoundsSheetState extends ConsumerState<AddRoundsSheet> {
+class _AddRoundsSheetState extends ConsumerState<AddRoundsSheet> with CommitWaiting {
   // Dua baris klub di 14n: nilai ini menggantikan `gap: 6` + `line-height: .72` di CSS 14n (diukur dari frame, bukan
   // dari padding 06w).
   static const _stackedGapBefore = 12.5;
@@ -67,12 +69,15 @@ class _AddRoundsSheetState extends ConsumerState<AddRoundsSheet> {
     if (edited != null && mounted) setState(() => _draft = edited);
   }
 
-  void _create() {
+  Future<void> _create() async {
     final pairs = _pairs;
-    ref
-        .read(tournamentProvider.notifier)
-        .addRounds(_extraMinutes, pairs: pairs, newPlayers: pairs == null ? const [] : _draft!.addedInPairs);
-    Navigator.pop(context, true);
+    final saved = await settle(
+      ref
+          .read(tournamentProvider.notifier)
+          .addRounds(_extraMinutes, pairs: pairs, newPlayers: pairs == null ? const [] : _draft!.addedInPairs),
+      closeValue: false,
+    );
+    if (saved && mounted) Navigator.pop(context, true);
   }
 
   @override
@@ -151,49 +156,55 @@ class _AddRoundsSheetState extends ConsumerState<AddRoundsSheet> {
             );
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        CourtHoursGroup(
-          active: _source,
-          now: now,
-          extraHours: _extraHours,
-          onChanged: (id, h) => setState(() => _extraHours[id] = h),
-        ),
-        const SizedBox(height: 16),
-        MabarGroup(
-          color: MabarColors.paper,
-          children: [
-            MabarRow(
-              padded: true,
-              leading: const SizedBox(
-                width: 30,
-                child: Icon(MabarIcons.users, size: MabarSize.icon, color: MabarColors.ink2),
+    return PopScope(
+      canPop: !saving,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          CourtHoursGroup(
+            active: _source,
+            now: now,
+            extraHours: _extraHours,
+            onChanged: (id, h) => setState(() => _extraHours[id] = h),
+          ),
+          const SizedBox(height: 16),
+          MabarGroup(
+            color: MabarColors.paper,
+            children: [
+              MabarRow(
+                padded: true,
+                leading: const SizedBox(
+                  width: 30,
+                  child: Icon(MabarIcons.users, size: MabarSize.icon, color: MabarColors.ink2),
+                ),
+                titleWidget: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Pasangan',
+                      style: MabarType.body.copyWith(fontWeight: FontWeight.w600, color: MabarColors.ink),
+                    ),
+                    Text(pairsLine, style: MabarType.caption),
+                  ],
+                ),
+                chevron: true,
+                onTap: _editPairs,
               ),
-              titleWidget: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Pasangan',
-                    style: MabarType.body.copyWith(fontWeight: FontWeight.w600, color: MabarColors.ink),
-                  ),
-                  Text(pairsLine, style: MabarType.caption),
-                ],
-              ),
-              chevron: true,
-              onTap: _editPairs,
+            ],
+          ),
+          SizedBox(height: stackedEstimate ? _stackedGapBefore : 16),
+          estimate,
+          const SizedBox(height: 16),
+          if (saving)
+            MabarButton(label: 'Menyimpan…', leading: const MabarSpinningBall(size: 20), onPressed: () {})
+          else
+            MabarButton(
+              label: rounds > 0 ? 'Buat $range' : 'Buat round',
+              icon: MabarIcons.plus,
+              onPressed: rounds > 0 ? _create : null,
             ),
-          ],
-        ),
-        SizedBox(height: stackedEstimate ? _stackedGapBefore : 16),
-        estimate,
-        const SizedBox(height: 16),
-        MabarButton(
-          label: rounds > 0 ? 'Buat $range' : 'Buat round',
-          icon: MabarIcons.plus,
-          onPressed: rounds > 0 ? _create : null,
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
