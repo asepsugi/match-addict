@@ -3,7 +3,8 @@
 **Titik henti 2026-12-22 (CH-12, rilis):** relay produksi dideploy dulu (version 5e1d5e89), smoke produksi 148/148
 (SEC-1…SEC-7, host 3.10 tanpa `If-Match` tetap 204; uji chunked di smoke dipaksa HTTP/1.1 karena curl HTTP/2 menulis
 bingkai chunked ke isi). Merge `co-host-gel5` → `main` (6eecb3c), web 3.11.0+29 live (504361d). CI Linux: golden menu
-24av/24w selisih antialias 2,3% → batas 3% untuk dua frame itu. Test 19J kini relatif ke `appVersion`. **Sisa (host):**
+24av/24w selisih antialias 2,3% → batas 3% untuk dua frame itu. Test 19J kini relatif ke `appVersion`. **Uji HP host 2026-12-22:** iPhone Safari jadi co-host (link
+WhatsApp → tab Safari, sesuai keputusan 179), isi skor + Buat round dari iPhone lolos. **Sisa (host):**
 uji 3 HP di lapangan termasuk serah ke iPhone Safari, toast 24bf dari Instagram Android, AC-CH16 versi beda.
 
 
