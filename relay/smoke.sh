@@ -69,16 +69,17 @@ grep -i '^access-control-allow-headers:' "$TMP/head" | grep -qi 'if-match' && ec
   fail "SEC-7 preflight If-Match"
 
 echo '--- SEC-6 ukuran'
+# Chunked dipaksa HTTP/1.1: lewat HTTP/2 (produksi) curl menulis bingkai chunked ke dalam isi, jadi JSON-nya rusak.
 head -c 307200 /dev/zero | tr '\0' 'a' >"$TMP/big"
 node -e 'process.stdout.write(JSON.stringify({schema:2,appVersion:"2.5.0",tournament:{id:"t1",pad:"a".repeat(10000)}}))' >"$TMP/mid"
 head -c 600 /dev/zero | tr '\0' 'a' >"$TMP/600"
-expect "$(code -X PUT -H "$(bearer "$token")" -H 'Transfer-Encoding: chunked' --data-binary @"$TMP/big" "$BASE/live/$live")" 413 \
+expect "$(code -X PUT -H "$(bearer "$token")" --http1.1 -H 'Transfer-Encoding: chunked' --data-binary @"$TMP/big" "$BASE/live/$live")" 413 \
   "SEC-6 PUT chunked 300 KB"
-expect "$(code -X PUT -H "$(bearer "$token")" -H 'Transfer-Encoding: chunked' --data-binary @"$TMP/mid" "$BASE/live/$live")" 204 \
+expect "$(code -X PUT -H "$(bearer "$token")" --http1.1 -H 'Transfer-Encoding: chunked' --data-binary @"$TMP/mid" "$BASE/live/$live")" 204 \
   "SEC-6 PUT chunked 10 KB"
 expect "$(code -X PUT -H "$(bearer "$token")" --data-binary @"$TMP/big" "$BASE/live/$live")" 413 \
   "SEC-6 / AC-CH17 PUT Content-Length 300 KB"
-expect "$(code -X POST -H 'Transfer-Encoding: chunked' --data-binary @"$TMP/600" "$BASE/live/$live/cohosts/pin")" 413 \
+expect "$(code -X POST --http1.1 -H 'Transfer-Encoding: chunked' --data-binary @"$TMP/600" "$BASE/live/$live/cohosts/pin")" 413 \
   "SEC-6 R13 600 byte chunked"
 expect "$(code -X POST --data-binary @"$TMP/600" "$BASE/live/$live/cohosts/pin")" 413 "SEC-6 R13 600 byte"
 expect "$(code -X DELETE "$BASE/live/$live")" 401 "DELETE tanpa token"
