@@ -81,11 +81,15 @@ final inAppBrowserProvider = Provider<InAppBrowser>((ref) => InAppBrowser.of(use
 final openExternalProvider = Provider<void Function(String url)>((ref) => openExternal);
 
 /// "Buka di browser" tampil (keputusan 178 (3), 179): tab ini jadi host lewat klaim serah, turnamen hasil serah sedang
-/// dibuka, dan browser dalam-app ini terbukti bisa membuka browser luar (CH-17: hanya WebView Android).
+/// dibuka, dan browser dalam-app ini terbukti bisa membuka browser luar (keputusan 180: Instagram Android, CH-17).
 final openInBrowserProvider = Provider<bool>((ref) {
-  if (!ref.watch(coHostPromotedProvider) || !ref.watch(inAppBrowserProvider).canOpenExternal) return false;
+  if (!ref.watch(inAppBrowserProvider).canOpenExternal) return false;
+  // Penanda tersimpan di sesi live (keputusan 182), bukan `coHostPromotedProvider` yang hilang saat dimuat ulang.
   final s = ref.watch(liveSessionProvider);
-  return s != null && !s.claim && ref.watch(tournamentProvider.select((a) => a?.tournament.id)) == s.tournamentId;
+  return s != null &&
+      s.promoted &&
+      !s.claim &&
+      ref.watch(tournamentProvider.select((a) => a?.tournament.id)) == s.tournamentId;
 });
 
 /// Link `#/host/KODE-H` dibuat di sini saat tombol diketuk dan langsung diserahkan ke OS, tidak pernah ditampilkan
@@ -109,6 +113,15 @@ class CoHostNoticeToast extends ConsumerStatefulWidget {
 }
 
 class _CoHostNoticeToastState extends ConsumerState<CoHostNoticeToast> {
+  /// Toast bertombol (8 detik) hilang saat Jadwal ditinggalkan (24be).
+  VoidCallback? _dismissHost;
+
+  @override
+  void dispose() {
+    _dismissHost?.call();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -126,7 +139,8 @@ class _CoHostNoticeToastState extends ConsumerState<CoHostNoticeToast> {
     if (!mounted) return;
     // Container, bukan `ref`: toast bisa diketuk setelah Jadwal ini ditutup.
     final container = ProviderScope.containerOf(context, listen: false);
-    showMabarToast(
+    _dismissHost?.call();
+    _dismissHost = showMabarToast(
       context,
       'Sekarang host turnamen ini',
       action: ref.read(openInBrowserProvider)

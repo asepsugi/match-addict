@@ -10,6 +10,7 @@ import 'core/theme/mabar_theme.dart';
 import 'features/live/co_host_mode.dart';
 import 'features/live/co_host_session.dart';
 import 'features/live/handover.dart';
+import 'features/live/host_link_notice.dart';
 import 'features/live/live_host_controller.dart';
 import 'features/live/live_screen.dart';
 import 'features/live/live_view_controller.dart';
@@ -38,13 +39,15 @@ Future<void> main() async {
   // Link pindah sesi host `#/host/KODE-H` ("Buka di browser", 22.8b) dibaca paling dulu: selesai → alamat tanpa fragment.
   final hostLink = LiveRelay.hostIn(Uri.base);
   if (hostLink != null) return _bootHostLink(hostLink);
+  // Penanda dibaca (dan dihapus) tiap boot biasa: toast 24bf sekali saja.
+  final hostLinkNotice = takeHostLinkNotice();
   final coHostLink = LiveRelay.coHostIn(Uri.base);
   final liveCode = coHostLink == null ? LiveRelay.codeIn(Uri.base) : null;
   handleBrowserBack(appRouter);
   runApp(
     ProviderScope(
       overrides: liveCode == null
-          ? await _ownOverrides(coHostLink)
+          ? [...await _ownOverrides(coHostLink), if (hostLinkNotice) hostLinkNoticeProvider.overrideWithValue(true)]
           : [
               liveCodeProvider.overrideWithValue(liveCode),
               tournamentProvider.overrideWith(LiveTournamentController.new),
@@ -79,17 +82,20 @@ Future<({TournamentStore store, TournamentStore? pending})> _finishInterruptedCl
 /// "Tidak ada internet", link tetap di address bar sampai dicoba ulang.
 Future<void> _bootHostLink(({String code, String token}) link) async {
   final box = await _openBox();
+  void offline() =>
+      runApp(MaterialApp(debugShowCheckedModeBanner: false, theme: MabarTheme.light(), home: const HostLinkOffline()));
   TournamentStore? hive;
   if (box != null) {
     final boot = await _finishInterruptedClaim(TournamentStore(box));
-    if (boot.pending == null) hive = boot.store;
+    // Klaim lama tertunda (review L-1): link tetap di address bar, tidak pindah ke Beranda, relay tidak dihubungi.
+    if (boot.pending != null) return offline();
+    hive = boot.store;
   }
   final result = await takeHostLink(hive, LiveRelay(), link);
-  if (result == HostLinkBoot.offline) {
-    runApp(MaterialApp(debugShowCheckedModeBanner: false, theme: MabarTheme.light(), home: const HostLinkOffline()));
-    return;
-  }
-  if (result == HostLinkBoot.moved) persistStorage();
+  if (result == HostLinkBoot.offline) return offline();
+  if (result == HostLinkBoot.moved) await persistStorage();
+  // 24bf: turnamen lain berjalan → toast di Beranda setelah pindah alamat (penanda sessionStorage, tanpa kode/token).
+  if (result == HostLinkBoot.running) markHostLinkNotice();
   openHome();
 }
 

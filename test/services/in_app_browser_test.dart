@@ -40,7 +40,7 @@ void main() {
         'Mozilla/5.0 (Linux; Android 10; Redmi Note 8 Pro Build/QP1A.190711.020; wv) AppleWebKit/537.36 (KHTML, '
             'like Gecko) Version/4.0 Chrome/159.0.0.0 Mobile Safari/537.36 Instagram 458.0.0.0.0 Android (29/10; '
             '440dpi; 1080x2134; Xiaomi/Redmi; Redmi Note 8 Pro; begonia; mt6785; in_ID; 700000000) IABMV/1',
-        InAppBrowser.android,
+        InAppBrowser.androidInstagram,
       ),
       (
         'WebView Android lain (; wv) tanpa penanda app)',
@@ -114,8 +114,9 @@ void main() {
       test('22.8b deteksi $name → ${expected.name}', () => expect(InAppBrowser.of(ua), expected));
     }
 
-    test('22.8b deteksi tombol hanya WebView Android (iPhone dalam-app tanpa tombol, keputusan 179)', () {
-      expect(InAppBrowser.android.canOpenExternal, isTrue);
+    test('keputusan 180 tombol hanya Instagram Android; WebView lain dan iPhone tanpa tombol (179)', () {
+      expect(InAppBrowser.androidInstagram.canOpenExternal, isTrue);
+      expect(InAppBrowser.android.canOpenExternal, isFalse);
       expect(InAppBrowser.ios.canOpenExternal, isFalse);
       expect(InAppBrowser.none.canOpenExternal, isFalse);
     });
@@ -124,12 +125,13 @@ void main() {
       final link = LiveRelay.hostLink('K7M2QX', _h);
       expect(link, 'https://asepsugi.github.io/match-addict/#/host/K7M2QX-$_h');
       expect(
-        InAppBrowser.android.externalLink(link),
+        InAppBrowser.androidInstagram.externalLink(link),
         'intent://asepsugi.github.io/match-addict/#/host/K7M2QX-$_h#Intent;scheme=https;end',
       );
+      expect(InAppBrowser.android.externalLink(link), isNull, reason: 'keputusan 180');
       expect(InAppBrowser.ios.externalLink(link), isNull);
       expect(InAppBrowser.none.externalLink(link), isNull);
-      expect(InAppBrowser.android.externalLink('http://127.0.0.1:8899/#/host/K7M2QX-$_h'), isNull);
+      expect(InAppBrowser.androidInstagram.externalLink('http://127.0.0.1:8899/#/host/K7M2QX-$_h'), isNull);
     });
   });
 

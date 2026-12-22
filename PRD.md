@@ -1262,6 +1262,14 @@ Pertanyaan terbuka:
      setiap Jadwal dibuka selama turnamen itu masih di browser dalam-app.
 183. **Link host di browser yang sedang menjalankan turnamen lain** (2026-12-22): tidak menulis apa pun, buka alamat
      biasa + satu toast fakta (teks dan frame dibuat designer, lalu direview host).
+184. **Rincian CH-16b** (2026-12-22, host: "setuju"; frame 24bf): (a) toast keputusan 183 = "Ada turnamen berjalan ·
+     Serah terima host tertunda" (ikon info, boleh dua baris); (b) slot aktif dicek dulu tanpa internet, jadi link tidak
+     sah atau tanpa internet di browser yang turnamennya berjalan juga mendapat toast itu; (c) link host untuk turnamen
+     yang sama (kode live sama, mis. "Buka di browser" diketuk dua kali) → tanpa toast, Jadwal seperti 24bd, tanpa
+     tulisan; (d) toast bertombol tampil 8 detik (hilang lebih cepat kalau tombol diketuk atau Jadwal ditinggalkan),
+     toast tanpa tombol tetap 2,4 detik; (e) risiko diterima: klaim lama tertunda saat online (serah masih berjalan atau
+     simpanan gagal ditulis) menampilkan layar "Tidak ada internet" pada link host; tombol "Buka di browser" hilang
+     kalau live turnamen hasil serah dimulai ulang di WebView yang sama.
 ---
 
 ## 11. Jawaban User (Dasar Keputusan)

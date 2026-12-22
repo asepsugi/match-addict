@@ -1,1 +1,1 @@
-void persistStorage() {}
+Future<void> persistStorage() async {}

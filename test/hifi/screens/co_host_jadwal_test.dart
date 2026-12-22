@@ -91,13 +91,19 @@ void main() {
 
   const liveView = SharedSyncView(role: SyncRole.coHost, status: SyncStatus.live);
 
-  List<Override> asHost({List<CoHostRef> slots = const [], SharedSyncView? view}) => [
+  List<Override> asHost({List<CoHostRef> slots = const [], SharedSyncView? view, bool promoted = false}) => [
     liveHostProvider.overrideWith(_NoLive.new),
     liveSessionProvider.overrideWith(
       () => _FixedSession(
         slots.isEmpty
             ? null
-            : LiveSession(tournamentId: tournament.tournament.id, code: 'K7M2QX', token: 't', coHosts: slots),
+            : LiveSession(
+                tournamentId: tournament.tournament.id,
+                code: 'K7M2QX',
+                token: 't',
+                coHosts: slots,
+                promoted: promoted,
+              ),
       ),
     ),
     if (view != null) sharedSyncViewProvider.overrideWith((ref) => view),
@@ -481,7 +487,7 @@ void main() {
     setUp(opened.clear);
 
     List<Override> promoted(InAppBrowser browser) => [
-      ...asHost(slots: const [CoHostRef(slot: 2, id: 'c3d4')]),
+      ...asHost(slots: const [CoHostRef(slot: 2, id: 'c3d4')], promoted: true),
       coHostPromotedProvider.overrideWith((ref) => true),
       inAppBrowserProvider.overrideWithValue(browser),
       openExternalProvider.overrideWithValue(opened.add),
@@ -490,16 +496,26 @@ void main() {
     testWidgets('24be WebView Android: toast "Sekarang host turnamen ini" + "Buka di browser" saat Jadwal dibuka', (
       tester,
     ) async {
-      await goldenRegion(tester, schedule(promoted(InAppBrowser.android)), '24be', hifiRect('24be', 'toast'));
+      await goldenRegion(tester, schedule(promoted(InAppBrowser.androidInstagram)), '24be', hifiRect('24be', 'toast'));
       expect(find.text('Sekarang host turnamen ini'), findsOneWidget);
       expect(find.text('Buka di browser'), findsOneWidget);
       expect(find.textContaining('#/host/'), findsNothing, reason: 'link tidak pernah ditampilkan');
       await tester.pump(const Duration(seconds: 3));
-      expect(find.text('Buka di browser'), findsNothing, reason: 'hilang setelah durasi toast biasa');
+      expect(find.text('Buka di browser'), findsOneWidget, reason: 'toast bertombol tampil 8 detik');
+      await tester.pump(const Duration(seconds: 5));
+      expect(find.text('Buka di browser'), findsNothing);
+    });
+
+    testWidgets('toast bertombol hilang saat Jadwal ditinggalkan', (tester) async {
+      await pumpSchedule(tester, schedule(promoted(InAppBrowser.androidInstagram)));
+      expect(find.text('Buka di browser'), findsOneWidget);
+      await pumpSchedule(tester, const SizedBox());
+      expect(find.text('Buka di browser'), findsNothing);
+      await tester.pump(const Duration(seconds: 9));
     });
 
     testWidgets('22.8b ketuk "Buka di browser" → intent:// dengan #/host/KODE-H, toast hilang', (tester) async {
-      await pumpSchedule(tester, schedule(promoted(InAppBrowser.android)));
+      await pumpSchedule(tester, schedule(promoted(InAppBrowser.androidInstagram)));
       expect(opened, isEmpty, reason: 'link baru dibuat saat diketuk');
       await tester.tap(find.text('Buka di browser'));
       await tester.pump();
@@ -508,17 +524,17 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
     });
 
-    testWidgets('keputusan 179: muncul lagi tiap Jadwal dibuka; iPhone dalam-app dan browser biasa tanpa toast', (
+    testWidgets('keputusan 179/180: muncul lagi tiap Jadwal dibuka; iPhone, WebView lain, browser biasa tanpa toast', (
       tester,
     ) async {
-      await pumpSchedule(tester, schedule(promoted(InAppBrowser.android)));
+      await pumpSchedule(tester, schedule(promoted(InAppBrowser.androidInstagram)));
       expect(find.text('Buka di browser'), findsOneWidget);
       await tester.pump(const Duration(seconds: 3));
       await pumpSchedule(tester, const SizedBox());
-      await pumpSchedule(tester, schedule(promoted(InAppBrowser.android)));
+      await pumpSchedule(tester, schedule(promoted(InAppBrowser.androidInstagram)));
       expect(find.text('Buka di browser'), findsOneWidget, reason: 'Jadwal dibuka lagi');
       await tester.pump(const Duration(seconds: 3));
-      for (final browser in [InAppBrowser.ios, InAppBrowser.none]) {
+      for (final browser in [InAppBrowser.ios, InAppBrowser.android, InAppBrowser.none]) {
         await pumpSchedule(tester, const SizedBox());
         await pumpSchedule(tester, schedule(promoted(browser)));
         expect(find.text('Sekarang host turnamen ini'), findsNothing, reason: browser.name);
@@ -530,7 +546,7 @@ void main() {
         tester,
         schedule([
           ...asHost(slots: const [CoHostRef(slot: 2, id: 'c3d4')]),
-          inAppBrowserProvider.overrideWithValue(InAppBrowser.android),
+          inAppBrowserProvider.overrideWithValue(InAppBrowser.androidInstagram),
         ]),
       );
       expect(find.text('Sekarang host turnamen ini'), findsNothing);
@@ -542,7 +558,7 @@ void main() {
       for (final (browser, button) in [
         (InAppBrowser.none, false),
         (InAppBrowser.ios, false),
-        (InAppBrowser.android, true),
+        (InAppBrowser.androidInstagram, true),
       ]) {
         await pumpSchedule(tester, const SizedBox());
         // Sebelum klaim: belum dipromosikan, tidak ada toast.
@@ -557,6 +573,7 @@ void main() {
         expect(find.text('Sekarang host turnamen ini'), findsNothing);
         final c = ProviderScope.containerOf(tester.element(find.byType(ScheduleMixedScreen)));
         c.read(coHostPromotedProvider.notifier).state = true;
+        c.read(liveSessionProvider.notifier).set(c.read(liveSessionProvider)!.copyWith(promoted: true));
         c.read(claimedNoticeProvider.notifier).state++;
         await tester.pump();
         expect(find.text('Sekarang host turnamen ini'), findsOneWidget, reason: browser.name);

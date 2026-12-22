@@ -570,20 +570,21 @@ class MabarMenu<T> extends StatelessWidget {
 /// Diletakkan 19 pt di atas action bar: bawaannya 84 + safe area bawah (minimal 12) dari bawah layar, untuk
 /// action bar satu tombol; layar dengan action bar lain memberi [bottom] (tinggi action bar + 19).
 /// [action] = `.toast.act` (tombol di baris kedua, mis. "Buka di browser" 24be): toast menerima ketukan dan hilang
-/// saat tombolnya diketuk.
-void showMabarToast(
+/// saat tombolnya diketuk. Toast bertombol tampil 8 detik (sempat dibaca + diketuk), tanpa tombol 2,4 detik. Hasilnya
+/// pemanggil untuk menutup toast lebih awal (mis. layar pemanggil ditinggalkan).
+VoidCallback showMabarToast(
   BuildContext context,
   String message, {
   IconData icon = MabarIcons.check,
   double? bottom,
   ({String label, VoidCallback onTap})? action,
 }) {
-  showMabarToastIn(Overlay.of(context), message, icon: icon, bottom: bottom, action: action);
+  return showMabarToastIn(Overlay.of(context), message, icon: icon, bottom: bottom, action: action);
 }
 
 /// [showMabarToast] di overlay yang sudah diambil lebih dulu: untuk hasil yang datang setelah sheet pemanggilnya tertutup
-/// (usap ke bawah selama menyimpan), saat `context`-nya sudah tidak ada.
-void showMabarToastIn(
+/// (usap ke bawah selama menyimpan), saat `context`-nya sudah tidak ada. Mengembalikan penutup toast.
+VoidCallback showMabarToastIn(
   OverlayState overlay,
   String message, {
   IconData icon = MabarIcons.check,
@@ -592,13 +593,15 @@ void showMabarToastIn(
 }) {
   late final OverlayEntry entry;
   var removed = false;
+  late final Timer timer;
   void remove() {
     if (removed) return;
     removed = true;
+    timer.cancel();
     entry.remove();
   }
 
-  final timer = Timer(const Duration(milliseconds: 2400), remove);
+  timer = Timer(Duration(milliseconds: action == null ? 2400 : 8000), remove);
   entry = OverlayEntry(
     builder: (context) {
       final toast = MabarToast(
@@ -609,7 +612,6 @@ void showMabarToastIn(
             : (
                 label: action.label,
                 onTap: () {
-                  timer.cancel();
                   remove();
                   action.onTap();
                 },
@@ -624,6 +626,7 @@ void showMabarToastIn(
     },
   );
   overlay.insert(entry);
+  return remove;
 }
 
 /// Isi [showMabarToast]; publik supaya golden bisa merendernya tanpa overlay.

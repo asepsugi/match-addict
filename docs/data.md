@@ -629,7 +629,7 @@ Box Hive `tournament`, semua nilai String JSON seperti sekarang:
 | Kunci | Bentuk | Perubahan |
 |---|---|---|
 | `active`, `lastFinished` | payload `TournamentCodec` skema 2 | tidak ada; `appVersion` tertulis `3.11.0` |
-| `live` | `{tournamentId, code, token, sentAt?}` + opsional `coHosts: [{"slot": 1, "id": "4HTW", "dead": false}]`, `takeover: true`, `claim: true`, `gen: "<16 hex>"` | empat kunci baru, semuanya opsional, bawaan `[]`/`false`/`false`/`null`; `gen` = generasi DO live itu (I-CH9), dari jawaban R1/R2/R9 atau amplop pertama |
+| `live` | `{tournamentId, code, token, sentAt?}` + opsional `coHosts: [{"slot": 1, "id": "4HTW", "dead": false}]`, `takeover: true`, `claim: true`, `promoted: true`, `gen: "<16 hex>"` | lima kunci baru, semuanya opsional, bawaan `[]`/`false`/`false`/`false`/`null`; `promoted` (keputusan 182) = turnamen aktif hasil klaim serah, ditulis bersama pembuangan `claim` saat R17 `200`/pemulihan boot, terikat `tournamentId` jadi gugur sendiri saat slot aktif berganti, dasar toast/tombol "Buka di browser" setelah muat ulang; `gen` = generasi DO live itu (I-CH9), dari jawaban R1/R2/R9 atau amplop pertama |
 | `liveTrash` | `[{"code": "K7M2QX", "token": "<64 hex>"}, …]` ≤ 4 | kunci baru; tak ada/rusak = `[]` |
 | `claimUndo` | `{"active": "<raw>"?, "lastFinished": "<raw>"?, "live": "<raw>"?}` (salinan mentah, kunci yang tidak ada = tidak ditulis) | kunci baru, hanya ada selama klaim serah berjalan (22.8a langkah 4.1 sampai `200`); tidak dibaca app lama |
 | `settings.<olahraga>` | tidak berubah | – |

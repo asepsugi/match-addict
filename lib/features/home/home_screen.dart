@@ -13,6 +13,7 @@ import '../../services/ranking/club_score.dart';
 import '../../services/schedule/knockout_bracket.dart';
 import '../live/co_host_mode.dart';
 import '../live/handover.dart';
+import '../live/host_link_notice.dart';
 import '../live/live_host_controller.dart';
 import '../live/shared_sync.dart';
 import '../schedule/mixed/resume_tournament_sheet.dart';
@@ -42,6 +43,18 @@ class HomeScreen extends ConsumerStatefulWidget {
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// Null = belum diubah host: ikut turnamen berjalan, lalu turnamen terakhir, lalu Tennis.
   SportType? _picked;
+
+  @override
+  void initState() {
+    super.initState();
+    // 24bf: link host ditolak karena turnamen lain berjalan; `main()` sudah menghapus penandanya, jadi sekali saja.
+    if (ref.read(hostLinkNoticeProvider)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        showMabarToast(context, 'Ada turnamen berjalan · Serah terima host tertunda', icon: MabarIcons.info);
+      });
+    }
+  }
 
   SportType _sport(ActiveTournament? active, ActiveTournament? last) =>
       _picked ?? active?.config.sport ?? last?.config.sport ?? SportType.tennis;

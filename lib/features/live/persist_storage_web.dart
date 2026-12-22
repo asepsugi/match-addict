@@ -8,8 +8,10 @@ extension type _StorageManager(JSObject _) implements JSObject {
 }
 
 /// Browser tanpa `navigator.storage` (konteks tidak aman, WebView lama) atau yang menolak: diam, hasil diabaikan.
-void persistStorage() {
+/// Future selesai saat jawaban browser sampai (pemanggil boleh `await` sebelum pindah alamat, review L-2).
+Future<void> persistStorage() async {
   try {
-    _storage?.persist().toDart.then((_) {}, onError: (Object _) {});
+    final storage = _storage;
+    if (storage != null) await storage.persist().toDart.timeout(const Duration(seconds: 3));
   } catch (_) {}
 }

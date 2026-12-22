@@ -28,7 +28,7 @@ Dipakai di frame: 02a, 02b, 02c, 02d, 02e, 03a, 03ats, 03b, 03c, 03d, 03e, 03f, 
 Varian primary · ball · secondary · danger · ghost · wait · off · sm.
 
 Kelas hi-fi: `.btn`  
-Dipakai di frame: 01a, 01b, 01c, 01d, 01e, 01f, 01h, 01i, 02a, 02b, 02c, 02d, 02e, 03a, 03ats, 03b, 03c, 03d, 03e, 03f, 03g, 03h, 03i, 03j, 03k, 03l, 03m, 03n, 03o, 03p, 03q, 04a, 04b, 04c, 04d, 04e, 04f, 04g, 04h, 04i, 04j, 06a, 06b, 06c, 06d, 06e, 06v, 06w, 06x, 06y, 06z, 06aa, 06ab, 06ac, 06f, 06fts, 06g, 06h, 06i, 06j, 06k, 06l, 06m, 06n, 06o, 06p, 06q, 06r, 06s, 06t, 06u, 08a, 08b, 08c, 08d, 08e, 08f, 08g, 08h, 08i, 08j, 08k, 07a, 07b, 07c, 07d, 07e, 07f, 07g, 07h, 07i, 07j, 07k, 07l, 07m, 07n, 07o, 07p, 07q, 07r, 07s, 07t, 07u, 07v, 07w, 07x, 07y, 09a, 09b, 09c, 09d, 09e, 09f, 09g, 09h, 09i, 09j, 09k, 09l, 09m, 11a, 11b, 11c, 11e, 11h, 11i, 11n, 11r, 11q, 12a, 12b, 12c, 12d, 12e, 12f, 12g, 12s, 12h, 12i, 12l, 12m, 12n, 12p, 12q, 12r, 13a, 13b, 13c, 13d, 13e, 13f, 13g, 13h, 13i, 13j, 13k, 13l, 13m, 13n, 13o, 13p, 13q, 13s, 13u, 14a, 14b, 14c, 14d, 14e, 14f, 14g, 14h, 14i, 14j, 14k, 14l, 14m, 14n, 14o, 14p, 14s, 14t, 14u, 14q, 14r, 14x, 14y, 15a, 15b, 15c, 15d, 15e, 15f, 15g, 15h, 15i, 15j, 15k, 15l, 15m, 15n, 15o, 15p, 15q, 15r, 15s, 15t, 15w, 15x, 15y, 15z1, 15z2, 15z3, 15z4, 16a, 16b, 16c, 16d, 16e, 16f, 16g, 17a, 17b, 17c, 17d, 17e, 17f, 17g, 17h, 17i, 17j, 17k, 17l, 17m, 17n, 17o, 17p, 17q, 17r, 17s, 17t, 18a, 18b, 19a, 19b, 19c, 19d, 19e, 19f, 19g, 19h, 19i, 19j, 19k, 19l, 19m, 19n, 19o, 19p, 19q, 19r, 19s, 19t, 19u, 19v, 19w, 19x, 19y, 20a, 20b, 20c, 20d, 20e, 20f, 20g, 20h, 20i, 20j, 20k, 20l, 20m, 20n, 20o, 20p, 20q, 20r, 20s, 21a, 21b, 21c, 21d, 21e, 21f, 21g, 21h, 21i, 21j, 21k, 21l, 21m, 21n, 21o, 21p, 21q, 21r, 21s, 21t, 21u, 21v, 21w, 21x, 21y, 21z, 22a, 22b, 22c, 22d, 22e, 22f, 22g, 22h, 22i, 22l, 22p, 22s, 22t, 22u, 23a, 23b, 23c, 23d, 23e, 23f, 23g, 23h, 23i, 23j, 23k, 23l, 23m, 23n, 23o, 23p, 23q, 23r, 23s, 23t, 23u, 23v, 23w, 24a, 24b, 24c, 24d, 24e, 24f, 24g, 24h, 24i, 24j, 24k, 24l, 24m, 24n, 24o, 24p, 24q, 24r, 24s, 24t, 24u, 24v, 24w, 24x, 24y, 24z, 24aa, 24ab, 24ac, 24ad, 24ae, 24af, 24ag, 24ah, 24ai, 24aj, 24ao, 24ap, 24aq, 24ar, 24as, 24at, 24au, 24av, 24aw, 24ax, 24ay, 24az, 24ba, 24bb, 24bc, 24bd, 24be
+Dipakai di frame: 01a, 01b, 01c, 01d, 01e, 01f, 01h, 01i, 02a, 02b, 02c, 02d, 02e, 03a, 03ats, 03b, 03c, 03d, 03e, 03f, 03g, 03h, 03i, 03j, 03k, 03l, 03m, 03n, 03o, 03p, 03q, 04a, 04b, 04c, 04d, 04e, 04f, 04g, 04h, 04i, 04j, 06a, 06b, 06c, 06d, 06e, 06v, 06w, 06x, 06y, 06z, 06aa, 06ab, 06ac, 06f, 06fts, 06g, 06h, 06i, 06j, 06k, 06l, 06m, 06n, 06o, 06p, 06q, 06r, 06s, 06t, 06u, 08a, 08b, 08c, 08d, 08e, 08f, 08g, 08h, 08i, 08j, 08k, 07a, 07b, 07c, 07d, 07e, 07f, 07g, 07h, 07i, 07j, 07k, 07l, 07m, 07n, 07o, 07p, 07q, 07r, 07s, 07t, 07u, 07v, 07w, 07x, 07y, 09a, 09b, 09c, 09d, 09e, 09f, 09g, 09h, 09i, 09j, 09k, 09l, 09m, 11a, 11b, 11c, 11e, 11h, 11i, 11n, 11r, 11q, 12a, 12b, 12c, 12d, 12e, 12f, 12g, 12s, 12h, 12i, 12l, 12m, 12n, 12p, 12q, 12r, 13a, 13b, 13c, 13d, 13e, 13f, 13g, 13h, 13i, 13j, 13k, 13l, 13m, 13n, 13o, 13p, 13q, 13s, 13u, 14a, 14b, 14c, 14d, 14e, 14f, 14g, 14h, 14i, 14j, 14k, 14l, 14m, 14n, 14o, 14p, 14s, 14t, 14u, 14q, 14r, 14x, 14y, 15a, 15b, 15c, 15d, 15e, 15f, 15g, 15h, 15i, 15j, 15k, 15l, 15m, 15n, 15o, 15p, 15q, 15r, 15s, 15t, 15w, 15x, 15y, 15z1, 15z2, 15z3, 15z4, 16a, 16b, 16c, 16d, 16e, 16f, 16g, 17a, 17b, 17c, 17d, 17e, 17f, 17g, 17h, 17i, 17j, 17k, 17l, 17m, 17n, 17o, 17p, 17q, 17r, 17s, 17t, 18a, 18b, 19a, 19b, 19c, 19d, 19e, 19f, 19g, 19h, 19i, 19j, 19k, 19l, 19m, 19n, 19o, 19p, 19q, 19r, 19s, 19t, 19u, 19v, 19w, 19x, 19y, 20a, 20b, 20c, 20d, 20e, 20f, 20g, 20h, 20i, 20j, 20k, 20l, 20m, 20n, 20o, 20p, 20q, 20r, 20s, 21a, 21b, 21c, 21d, 21e, 21f, 21g, 21h, 21i, 21j, 21k, 21l, 21m, 21n, 21o, 21p, 21q, 21r, 21s, 21t, 21u, 21v, 21w, 21x, 21y, 21z, 22a, 22b, 22c, 22d, 22e, 22f, 22g, 22h, 22i, 22l, 22p, 22s, 22t, 22u, 23a, 23b, 23c, 23d, 23e, 23f, 23g, 23h, 23i, 23j, 23k, 23l, 23m, 23n, 23o, 23p, 23q, 23r, 23s, 23t, 23u, 23v, 23w, 24a, 24b, 24c, 24d, 24e, 24f, 24g, 24h, 24i, 24j, 24k, 24l, 24m, 24n, 24o, 24p, 24q, 24r, 24s, 24t, 24u, 24v, 24w, 24x, 24y, 24z, 24aa, 24ab, 24ac, 24ad, 24ae, 24af, 24ag, 24ah, 24ai, 24aj, 24ao, 24ap, 24aq, 24ar, 24as, 24at, 24au, 24av, 24aw, 24ax, 24ay, 24az, 24ba, 24bb, 24bc, 24bd, 24be, 24bf
 
 ```css
 .btn { height: 52px; min-height: 52px; border-radius: 12px; padding: 0 20px; font: 700 16px/1 var(--f); display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; flex: 1; min-width: 0; white-space: nowrap; }
@@ -559,7 +559,7 @@ Dipakai di frame: 06d, 06i, 12a, 12f, 14j, 15g, 16d, 23m, 24a, 24h, 24q, 24w, 24
 Toast.
 
 Kelas hi-fi: `.toast`  
-Dipakai di frame: 11c, 11n, 11r, 12g, 12s, 12q, 24d, 24e, 24m, 24x, 24y, 24z, 24aa, 24ab, 24ag, 24aj, 24an, 24ao, 24as, 24au, 24az, 24ba, 24bb, 24be
+Dipakai di frame: 11c, 11n, 11r, 12g, 12s, 12q, 24d, 24e, 24m, 24x, 24y, 24z, 24aa, 24ab, 24ag, 24aj, 24an, 24ao, 24as, 24au, 24az, 24ba, 24bb, 24be, 24bf
 
 ```css
 .toast { position: absolute; left: 16px; right: 16px; bottom: 118px; background: var(--ink); color: #fff; border-radius: 12px; padding: 14px 16px; font-size: 15px; display: flex; align-items: center; gap: 10px; }
@@ -574,7 +574,7 @@ Dipakai di frame: 11c, 11n, 11r, 12g, 12s, 12q, 24d, 24e, 24m, 24x, 24y, 24z, 24
 Banner lapangan Beranda; painter yang sama dipakai generator ikon app.
 
 Kelas hi-fi: `.court-band`, `.marks`, `.wordmark`, `.liveblock`, `.sportname`, `.prog`  
-Dipakai di frame: 01a, 01b, 01c, 01d, 01e, 01f, 01g, 01h, 01i, 14x, 14y, 15w, 15x, 15y, 22s, 22t, 22u, 24o, 24aw, 24ax, 24ay, 24az, 24bd
+Dipakai di frame: 01a, 01b, 01c, 01d, 01e, 01f, 01g, 01h, 01i, 14x, 14y, 15w, 15x, 15y, 22s, 22t, 22u, 24o, 24aw, 24ax, 24ay, 24az, 24bd, 24bf
 
 ```css
 .court-band { position: relative; flex: none; color: #fff; overflow: hidden; }
@@ -597,7 +597,7 @@ Dipakai di frame: 01a, 01b, 01c, 01d, 01e, 01f, 01g, 01h, 01i, 14x, 14y, 15w, 15
 Panel bawah Beranda.
 
 Kelas hi-fi: `.homepanel`, `.pick`, `.pickt`, `.rowic`  
-Dipakai di frame: 01a, 01b, 01c, 01d, 01e, 01f, 01h, 01i, 12c, 12d, 12e, 12q, 14x, 14y, 15w, 15x, 15y, 22s, 22t, 22u, 24f, 24i, 24j, 24k, 24l, 24n, 24o, 24r, 24ae, 24ap, 24ar, 24aw, 24ax, 24ay, 24az, 24bd
+Dipakai di frame: 01a, 01b, 01c, 01d, 01e, 01f, 01h, 01i, 12c, 12d, 12e, 12q, 14x, 14y, 15w, 15x, 15y, 22s, 22t, 22u, 24f, 24i, 24j, 24k, 24l, 24n, 24o, 24r, 24ae, 24ap, 24ar, 24aw, 24ax, 24ay, 24az, 24bd, 24bf
 
 ```css
 .homepanel { position: relative; margin-top: -24px; background: var(--card); border-radius: 24px 24px 0 0; padding: 20px 16px 34px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 -12px 32px rgba(15,30,44,.2); flex: none; }

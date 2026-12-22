@@ -51,6 +51,10 @@ class LiveSession {
   /// Sesi host baru hasil serah yang belum dikonfirmasi relay (22.8a); hanya sah dengan token 64 hex.
   final bool claim;
 
+  /// Turnamen ini jadi milik HP ini lewat klaim serah (keputusan 182): bertahan setelah WebView dimuat ulang supaya
+  /// "Buka di browser" tetap benar. Terikat [tournamentId], jadi gugur sendiri saat slot aktif berganti.
+  final bool promoted;
+
   /// Generasi DO live ini (I-CH9); null = belum diketahui.
   final String? gen;
 
@@ -62,6 +66,7 @@ class LiveSession {
     this.coHosts = const [],
     this.takeover = false,
     this.claim = false,
+    this.promoted = false,
     this.gen,
   });
 
@@ -73,6 +78,7 @@ class LiveSession {
     List<CoHostRef>? coHosts,
     bool? takeover,
     bool? claim,
+    bool? promoted,
     String? gen,
   }) => LiveSession(
     tournamentId: tournamentId,
@@ -82,6 +88,7 @@ class LiveSession {
     coHosts: coHosts ?? this.coHosts,
     takeover: takeover ?? this.takeover,
     claim: claim ?? this.claim,
+    promoted: promoted ?? this.promoted,
     gen: gen ?? this.gen,
   );
 
@@ -93,6 +100,7 @@ class LiveSession {
     if (coHosts.isNotEmpty) 'coHosts': [for (final c in coHosts) c.toJson()],
     if (takeover) 'takeover': true,
     if (claim) 'claim': true,
+    if (promoted) 'promoted': true,
     if (gen != null) 'gen': gen,
   };
 
@@ -117,6 +125,7 @@ class LiveSession {
         coHosts: _readCoHosts(json['coHosts']),
         takeover: json['takeover'] == true,
         claim: json['claim'] == true && _hex64.hasMatch(token),
+        promoted: json['promoted'] == true,
         gen: gen is String && _hex16.hasMatch(gen) ? gen : null,
       );
     } catch (_) {

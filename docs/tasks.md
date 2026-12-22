@@ -1,4 +1,14 @@
-# Task — 3.11.0 Co-host (MINOR) — FASE KODE: gelombang 0–5 + CH-16 selesai (branch `co-host-gel5`), berikutnya CH-16b → CH-11 → CH-12
+# Task — 3.11.0 Co-host (MINOR) — FASE KODE: gelombang 0–5 + CH-16 + CH-16b selesai (branch `co-host-gel5`), berikutnya CH-11 → CH-12
+
+**Titik henti 2026-12-22 (malam):** CH-16b selesai (keputusan 180–184; 184 = rincian disetujui host: toast 24bf "Ada
+turnamen berjalan · Serah terima host tertunda", slot dicek dulu tanpa internet, kode live sama → tanpa toast (24bd),
+toast bertombol 8 dtk, dua risiko diterima). `InAppBrowser.androidInstagram`, `live.promoted`, `HostLinkBoot.same`,
+penanda `sessionStorage` `mabar.hostLinkNotice`, L-1/L-2. Review tech-lead (perbaikan dikerjakan main session) +
+secure-vibe tanpa temuan. Suite penuh 3130 lolos. Hi-fi v123 (base 1797903812-7637). Belum merge/push.
+**Belum teruji di browser nyata** (kode web): `sessionStorage` toast 24bf sekali, `await persist()` sebelum
+`location.replace` → cek `tool/build_web.sh` + Chrome di CH-11. Bug kecil `tool/hifi_extract.py` crash
+`os.remove(_frame.html)` saat 0 frame dirender (spec tetap tertulis) + `--help` menjalankan extract penuh.
+**Berikutnya (sesi baru): CH-11**, lalu CH-12 (versi 3.11.0+29).
 
 **Titik henti 2026-12-22 (sore):** CH-16 "Buka di browser" di-commit 0c7a7d5 (engineer opus), review gabungan
 tech-lead + security **Approve** tanpa temuan wajib. Host "setuju semua rekomendasi" → keputusan 180–183 (PRD §11),

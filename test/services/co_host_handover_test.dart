@@ -12,6 +12,8 @@ import 'package:match_addict/features/live/co_host_mode.dart';
 import 'package:match_addict/features/live/co_host_session.dart';
 import 'package:match_addict/features/live/handover.dart';
 import 'package:match_addict/features/live/live_host_controller.dart';
+import 'package:match_addict/features/live/schedule_tag.dart';
+import 'package:match_addict/services/live/in_app_browser.dart';
 import 'package:match_addict/features/live/shared_sync.dart';
 import 'package:match_addict/features/schedule/tournament_controller.dart';
 import 'package:match_addict/models/models.dart';
@@ -621,6 +623,7 @@ void main() {
       expect(rina.hiveActive!.tournament.isFinished, isTrue);
       final live = rina.hiveLive!;
       expect(live.claim, isFalse);
+      expect(live.promoted, isTrue, reason: 'keputusan 182');
       expect(live.code, garudaCode);
       expect(live.token, matches(RegExp(r'^[0-9a-f]{64}$')));
       expect(sha256Hex(live.token).substring(0, 8), w.fake.state(garudaCode)!.hostKey);
@@ -645,6 +648,47 @@ void main() {
       expect(rina.phone.view!.status, SyncStatus.live);
       expect(w.budi!.view!.status, SyncStatus.live);
       expect(w.rev, v84);
+      w.dispose();
+    });
+
+    // Keputusan 182: penanda hasil serah tersimpan di `live`, jadi toast/tombol bertahan setelah WebView dimuat ulang
+    // di alamat biasa (container baru dari simpanan yang sama, tanpa link co-host).
+    testWidgets('keputusan 182 klaim sukses + muat ulang: "Buka di browser" tetap; turnamen aktif lain → tidak', (
+      tester,
+    ) async {
+      final idb = _Idb();
+      final rina = await _v84Rina(w, tester, idb);
+      expect(await _run(tester, _handover(w).handOver(1)), HandoverResult.handedOver);
+      await w.settle(tester);
+      expect(rina.c.read(openInBrowserProvider), isFalse, reason: 'UA Chrome biasa di test');
+      w.drop(rina.phone);
+
+      ProviderContainer reload(_Idb from) => ProviderContainer(
+        overrides: [
+          tournamentStoreProvider.overrideWithValue(TournamentStore(from.open())),
+          inAppBrowserProvider.overrideWithValue(InAppBrowser.androidInstagram),
+        ],
+      );
+      final again = reload(idb);
+      addTearDown(again.dispose);
+      expect(again.read(coHostPromotedProvider), isFalse, reason: 'provider memori tidak ikut');
+      expect(again.read(openInBrowserProvider), isTrue);
+
+      // Slot aktif berganti (turnamen lain) → penanda gugur bersama `tournamentId`.
+      final other = _Idb()
+        ..data.addAll(idb.data)
+        ..data['active'] = _rinaOwn(finished: false);
+      final elsewhere = reload(other);
+      addTearDown(elsewhere.dispose);
+      expect(elsewhere.read(openInBrowserProvider), isFalse);
+
+      // Sesi live baru (bukan hasil serah) tidak membawa penanda.
+      expect(
+        LiveSession.fromJson(
+          jsonEncode(const LiveSession(tournamentId: 't', code: 'K7M2QX', token: 'x').toJson()),
+        )!.promoted,
+        isFalse,
+      );
       w.dispose();
     });
 
@@ -1302,6 +1346,40 @@ void main() {
       w.dispose();
     });
 
+    testWidgets('keputusan 183: slot berjalan + link tidak sah atau offline → running tanpa GET, tanpa tulisan', (
+      tester,
+    ) async {
+      final (rina: _, :h, v84Id: _) = await handedToRina(tester);
+      final outer = _Idb()..data['active'] = _rinaOwn(finished: false);
+      final original = Map.of(outer.data);
+      final from = w.fake.log.length;
+      expect(await open(tester, outer, sha256Hex('bukan $h')), HostLinkBoot.running, reason: 'H salah');
+      expect(await open(tester, outer, h, net: NetMode.offline), HostLinkBoot.running, reason: 'tanpa internet');
+      final r = takeHostLink(TournamentStore(outer.open()), Net(w.fake).relay, (code: 'ZZZZZZ', token: h));
+      expect(await _run(tester, r), HostLinkBoot.running, reason: 'live tidak ada');
+      expect(outer.log, isEmpty);
+      expect(outer.data, original);
+      expect(w.fake.log.length, from);
+      w.dispose();
+    });
+
+    testWidgets('keputusan 183: turnamen yang sama sudah di browser ini (diketuk dua kali) → same, tanpa tulisan', (
+      tester,
+    ) async {
+      final (rina: _, :h, v84Id: _) = await handedToRina(tester);
+      // Sesudah pindah pertama: turnamen berjalan di slot aktif + `live` berkode link ini.
+      final outer = _Idb()
+        ..data['active'] = _rinaOwn(finished: false)
+        ..data['live'] = jsonEncode(LiveSession(tournamentId: 'x', code: garudaCode, token: h).toJson());
+      final original = Map.of(outer.data);
+      final from = w.fake.log.length;
+      expect(await open(tester, outer, h), HostLinkBoot.same);
+      expect(outer.log, isEmpty);
+      expect(outer.data, original);
+      expect(w.fake.log.length, from, reason: 'tanpa GET');
+      w.dispose();
+    });
+
     testWidgets('22.8b pindah offline → coba lagi tanpa tulisan; online → pindah', (tester) async {
       final (rina: _, :h, v84Id: _) = await handedToRina(tester);
       final outer = _Idb();
@@ -1321,6 +1399,21 @@ void main() {
       expect(w.fake.state(garudaCode)!.gen, isNot(stale.gen));
       expect(await open(tester, outer, h), HostLinkBoot.refused);
       expect(outer.log, isEmpty);
+      w.dispose();
+    });
+
+    testWidgets('22.8b pindah payload tidak sah atau env.gen null → refused tanpa tulisan', (tester) async {
+      final (rina: _, :h, v84Id: _) = await handedToRina(tester);
+      final live = w.fake.lives[garudaCode]!;
+      w.fake.lives[garudaCode] = (token: live.token, rev: live.rev, payload: 'bukan turnamen');
+      final bad = _Idb();
+      expect(await open(tester, bad, h), HostLinkBoot.refused, reason: 'payload tidak sah');
+      expect(bad.log, isEmpty);
+      w.fake.lives[garudaCode] = live;
+      w.fake.state(garudaCode)!.gen = null;
+      final noGen = _Idb();
+      expect(await open(tester, noGen, h), HostLinkBoot.refused, reason: 'env.gen null');
+      expect(noGen.log, isEmpty);
       w.dispose();
     });
 

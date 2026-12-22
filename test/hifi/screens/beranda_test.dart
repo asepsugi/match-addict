@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:match_addict/core/app_version.dart';
 import 'package:match_addict/features/home/app_install.dart';
 import 'package:match_addict/features/home/home_screen.dart';
+import 'package:match_addict/features/live/host_link_notice.dart';
 import 'package:match_addict/features/schedule/tournament_controller.dart';
 import 'package:match_addict/models/models.dart';
 import 'package:match_addict/services/storage/tournament_store.dart';
@@ -93,12 +94,18 @@ void main() {
     );
   }
 
-  Widget screen({ActiveTournament? active, ActiveTournament? last, AppInstallMode install = AppInstallMode.none}) {
+  Widget screen({
+    ActiveTournament? active,
+    ActiveTournament? last,
+    AppInstallMode install = AppInstallMode.none,
+    bool hostLinkNotice = false,
+  }) {
     final store = TournamentStore.memory();
     if (active != null) store.saveActive(active);
     return hifiScreen(
       const HomeScreen(),
       overrides: [
+        if (hostLinkNotice) hostLinkNoticeProvider.overrideWithValue(true),
         tournamentStoreProvider.overrideWithValue(store),
         lastFinishedProvider.overrideWith((ref) => last),
         appInstallModeProvider.overrideWithValue(ValueNotifier(install) as ValueListenable<AppInstallMode>),
@@ -140,6 +147,32 @@ void main() {
 
   testWidgets('01f turnamen berjalan Tennis', (tester) async {
     await golden(tester, '01f', screen(active: fixedTennis()));
+  });
+
+  // Keputusan 183: link `#/host/` ditolak karena turnamen lain berjalan; Beranda biasa + satu toast, sekali saja.
+  testWidgets('24bf link host ditolak, turnamen berjalan: Beranda + toast', (tester) async {
+    await precacheHifiAssets(tester, [SportType.tennis.assetPath, SportType.padel.assetPath]);
+    final diff = await compareWithHifi(
+      tester,
+      screen(active: fixedTennis(), hostLinkNotice: true),
+      '24bf',
+      region: hifiRect('24bf', 'toast'),
+    );
+    expect(diff.ratio, lessThanOrEqualTo(0.02), reason: '$diff — lihat build/hifi_diff/24bf.png');
+    expect(find.text('Ada turnamen berjalan · Serah terima host tertunda'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    expect(
+      find.text('Ada turnamen berjalan · Serah terima host tertunda'),
+      findsNothing,
+      reason: 'tanpa tombol: 2,4 detik',
+    );
+  });
+
+  testWidgets('keputusan 183: tanpa penanda, Beranda tanpa toast', (tester) async {
+    await precacheHifiAssets(tester, [SportType.tennis.assetPath, SportType.padel.assetPath]);
+    await tester.pumpWidget(screen(active: fixedTennis()));
+    await tester.pumpAndSettle();
+    expect(find.text('Ada turnamen berjalan · Serah terima host tertunda'), findsNothing);
   });
 
   testWidgets('01h dialog mulai turnamen baru', (tester) async {

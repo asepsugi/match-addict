@@ -3276,7 +3276,8 @@ tidak pernah ditulis penulis sah mana pun, jadi diperlakukan **rusak** (decode n
   `coHosts: [{"slot": 1, "id": "4HTW", "dead": false}]` (`[]`); `takeover: true` (false) = salinan host di slot terakhir
   belum menimpa relay setelah cabut semua tanpa internet / data tidak sah (22.4a, 22.8); `claim: true` (false) = sesi
   host baru hasil serah yang belum dikonfirmasi relay (22.8a); **`gen: "<16 hex>"`** (null) = generasi DO live itu
-  (I-CH9, dari jawaban R1/R2/R9 atau amplop pertama). Token co-host dan PIN **tidak** disimpan di HP host.
+  (I-CH9, dari jawaban R1/R2/R9 atau amplop pertama). Token co-host dan PIN **tidak** disimpan di HP host. **`promoted: true`**
+  (false) = turnamen ini jadi milik HP ini lewat klaim serah (keputusan 182, 22.8b); bukan bool → false.
 - **`LiveSession.fromJson` dibaca per kunci (dba (e))**: tiga kunci lama (`tournamentId`, `code`, `token`) wajib, rusak
   = `null` seperti 3.10; kunci baru yang rusak (`coHosts` bukan list, `takeover`/`claim` bukan bool, `gen` bukan
   16 hex) → **kunci itu** bernilai bawaan, sesi tidak dibuang. Entri `coHosts` bukan `{slot 1..2, id 4 huruf alfabet
@@ -3589,6 +3590,13 @@ bisa sementara, dan **tidak** berbagi IndexedDB dengan browser HP. Host baru yan
 di wadah yang tidak akan dibukanya lagi. Membuka alamat app biasa di browser tidak membawa turnamen; link co-host lama
 sudah tidak berlaku (slotnya dihapus R17). Jadi tombol harus memindahkan **sesi host**.
 
+- **Keputusan 180–184 (2026-12-22, CH-16b):** tombol hanya `androidInstagram` (UA Android memuat `Instagram` dan
+  `; wv)`); `android` lain tanpa tombol. Penanda tersimpan `live.promoted` (opsional, 22.6) ikut sejak sesi `claim`
+  dibuat di klaim serah; `openInBrowserProvider` membacanya (bukan `coHostPromotedProvider`), jadi toast + tombol
+  bertahan setelah muat ulang; sesi live baru = tanpa penanda. Boot `#/host/`: klaim lama tertunda → "Tidak ada
+  internet" tanpa menghubungi relay; slot aktif berjalan dicek sebelum `GET` → turnamen lain = toast 24bf "Ada turnamen
+  berjalan · Serah terima host tertunda" sekali setelah pindah alamat, kode live sama = tanpa toast (24bd); tanpa tulisan
+  di keduanya. `await persist()` (batas 3 dtk) sebelum `location.replace`. Toast bertombol 8 dtk.
 - **Deteksi** = fungsi murni `InAppBrowser.of(userAgent)` (`lib/services/live/in_app_browser.dart`, baru) → `android`
   (UA memuat `; wv)`, atau penanda app `FBAN`/`FBAV`/`Instagram`/`Line/`/`WhatsApp`), `ios` (iPhone/iPad tanpa
   `Safari/` di UA, atau penanda app yang sama), `none`. Tabel UA nyata dari CH-17 jadi data test. Chrome Custom Tabs

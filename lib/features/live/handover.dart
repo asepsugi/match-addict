@@ -133,6 +133,10 @@ enum HostLinkBoot {
   /// Slot aktif berisi turnamen berjalan (pola R18 `active`): tidak ada yang ditulis.
   running,
 
+  /// Slot aktif berjalan dan `live` lokal sudah berkode sama dengan link ("Buka di browser" diketuk dua kali, 24bd):
+  /// tidak ada yang ditulis, tanpa toast 24bf.
+  same,
+
   /// GET gagal: "Tidak ada internet", link tetap di address bar sampai dicoba ulang.
   offline,
 }
@@ -148,7 +152,10 @@ Future<HostLinkBoot> takeHostLink(
   String version = appVersion,
 }) async {
   if (hive == null || hive.hasClaimUndo) return HostLinkBoot.refused;
-  if (CoHostStore.ownHasRunningIn(hive)) return HostLinkBoot.running;
+  // Cek slot dulu, tanpa internet: link tidak sah/offline pun berhenti di sini (keputusan 183).
+  if (CoHostStore.ownHasRunningIn(hive)) {
+    return hive.loadLive()?.code == link.code ? HostLinkBoot.same : HostLinkBoot.running;
+  }
   final LiveEnvelope? env;
   try {
     final r = await _boundedFetch(relay)(link.code);
@@ -503,6 +510,8 @@ class HandoverController extends Notifier<int?> {
             if (c.slot != slot) CoHostRef(slot: c.slot, id: c.id, dead: c.dead),
         ],
         claim: true,
+        // Keputusan 182: penanda hasil serah ikut sejak sesi klaim; pemulihan cukup membuang `claim`.
+        promoted: true,
         gen: current.gen,
       );
       // Langkah 4.
