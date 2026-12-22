@@ -147,8 +147,8 @@ Logika, provider, persistensi, dan platform di `docs/` berlaku; tampilan mengiku
   `docs/tasks.md` atas.
 - 3.11.0 (MINOR) Co-host (HP kedua isi skor/WO/Buat round lewat relay, tanpa login, maks 2): PRD §19 + keputusan
   163–184, hi-fi 24a–24bf (v123); spec `logic.md` §22 + task CH-n; kode CH-0…CH-17 selesai di branch `co-host-gel5`,
-  rilis 3.11.0+29 live 2026-12-22 (merge 6eecb3c, 504361d; relay dideploy dulu, smoke produksi 148/148) — `docs/live.md` → Co-host. Sisa: uji 3 HP di lapangan termasuk serah ke
-  iPhone Safari (host).
+  rilis 3.11.0+29 live 2026-12-22 (merge 6eecb3c, 504361d; relay dideploy dulu, smoke produksi 148/148) — `docs/live.md` → Co-host. PATCH 3.11.1 live; uji HP host
+  (co-host iPhone Safari, isi skor, Buat round, serah) lolos. Sisa opsional: toast 24bf Instagram Android, AC-CH16.
 
 ## Area docs
 

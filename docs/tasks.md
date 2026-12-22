@@ -6,7 +6,7 @@ bingkai chunked ke isi). Merge `co-host-gel5` → `main` (6eecb3c), web 3.11.0+2
 24av/24w selisih antialias 2,3% → batas 3% untuk dua frame itu. Test 19J kini relatif ke `appVersion`. **Uji HP host 2026-12-22:** iPhone Safari jadi co-host (link
 WhatsApp → tab Safari, sesuai keputusan 179), isi skor + Buat round dari iPhone lolos. **3.11.1+30 live 2026-12-22 (3bdef8f):** Undang di turnamen baru setelah mulai baru tanpa serah
 (sesi live milik turnamen lama) dulu selalu "Data diperbarui · ulangi" → kini live baru. **Sisa (host):**
-uji 3 HP di lapangan termasuk serah ke iPhone Safari, toast 24bf dari Instagram Android, AC-CH16 versi beda.
+toast 24bf dari Instagram Android, AC-CH16 versi beda (opsional). **Uji serah ke iPhone Safari di 3.11.1 lolos** (host, 2026-12-22).
 
 
 **Titik henti 2026-12-22 (CH-11):** `test/services/co_host_flow_test.dart` (qa sonnet): 18 lolos (AC-CH14 ×11,
