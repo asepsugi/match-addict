@@ -20,6 +20,7 @@ import '../schedule/mixed/resume_tournament_sheet.dart';
 import '../schedule/sparing_providers.dart';
 import '../schedule/tournament_controller.dart';
 import '../share/share_content.dart';
+import 'address_moved.dart';
 import 'app_install.dart';
 import 'ios_install_sheet.dart';
 import 'start_new_dialog.dart';
@@ -29,6 +30,9 @@ import 'widgets/home_panel.dart';
 /// Status pasang PWA. Provider supaya golden bisa menampilkan baris pasang (di `flutter test` implementasinya
 /// stub yang selalu `none`).
 final appInstallModeProvider = Provider<ValueListenable<AppInstallMode>>((ref) => appInstallMode);
+
+/// Halaman dibuka dari alamat lama. Provider supaya bisa diuji tanpa browser.
+final addressMovedProvider = Provider<bool>((ref) => isOldAddress(Uri.base));
 
 /// Screen 01 · Beranda — lapangan di atas, panel main di bawah (zona jempol). Banner menggambar olahraga
 /// yang dipilih, atau olahraga turnamen yang sedang berjalan beserta info round-nya. Panel: pilih olahraga
@@ -226,7 +230,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               chevron: true,
               onTap: () => _resumeLast(last),
             ),
-          if (mode != AppInstallMode.none && !promoted)
+          // Menggantikan baris pasang: memasang app dari alamat lama hanya menambah data yang tidak ikut pindah.
+          if (ref.watch(addressMovedProvider))
+            MabarRow(
+              padded: true,
+              leading: const MabarRowIcon(MabarIcons.link),
+              title: 'Match-Set pindah ke app.matchset.id',
+              chevron: true,
+              onTap: () => openNewAddress(newAddress),
+            )
+          else if (mode != AppInstallMode.none && !promoted)
             MabarRow(
               padded: true,
               leading: const MabarRowIcon(MabarIcons.deviceMobile),

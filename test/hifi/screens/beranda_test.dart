@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:match_addict/core/app_version.dart';
+import 'package:match_addict/features/home/address_moved.dart';
 import 'package:match_addict/features/home/app_install.dart';
 import 'package:match_addict/features/home/home_screen.dart';
 import 'package:match_addict/features/live/host_link_notice.dart';
@@ -99,12 +100,14 @@ void main() {
     ActiveTournament? last,
     AppInstallMode install = AppInstallMode.none,
     bool hostLinkNotice = false,
+    bool moved = false,
   }) {
     final store = TournamentStore.memory();
     if (active != null) store.saveActive(active);
     return hifiScreen(
       const HomeScreen(),
       overrides: [
+        if (moved) addressMovedProvider.overrideWithValue(true),
         if (hostLinkNotice) hostLinkNoticeProvider.overrideWithValue(true),
         tournamentStoreProvider.overrideWithValue(store),
         lastFinishedProvider.overrideWith((ref) => last),
@@ -243,5 +246,35 @@ void main() {
     await tester.tap(find.text('Tennis'));
     await tester.pumpAndSettle();
     expect(find.text('Mulai turnamen Tennis'), findsOneWidget);
+  });
+
+  group('alamat pindah (keputusan 229)', () {
+    const row = 'Match-Set pindah ke app.matchset.id';
+
+    testWidgets('alamat lama: baris pindah menggantikan baris pasang, riwayat tetap', (tester) async {
+      await tester.pumpWidget(screen(last: lastPadel, install: AppInstallMode.prompt, moved: true));
+      expect(find.text(row), findsOneWidget);
+      expect(find.text('Pasang Match Addict di HP'), findsNothing);
+      expect(find.textContaining('Selesai di R'), findsOneWidget);
+    });
+
+    testWidgets('alamat lama: turnamen berjalan tetap bisa dilanjutkan', (tester) async {
+      await tester.pumpWidget(screen(active: runningPadel(), moved: true));
+      expect(find.text(row), findsOneWidget);
+      expect(find.text('Lanjutkan'), findsOneWidget);
+    });
+
+    testWidgets('alamat lain: tidak tampil', (tester) async {
+      await tester.pumpWidget(screen(install: AppInstallMode.prompt));
+      expect(find.text(row), findsNothing);
+      expect(find.text('Pasang Match Addict di HP'), findsOneWidget);
+    });
+
+    test('hanya asepsugi.github.io', () {
+      expect(isOldAddress(Uri.parse('https://asepsugi.github.io/match-addict/')), isTrue);
+      expect(isOldAddress(Uri.parse(newAddress)), isFalse);
+      expect(isOldAddress(Uri.parse('http://localhost:8897/')), isFalse);
+      expect(isOldAddress(Uri.parse('file:///x')), isFalse);
+    });
   });
 }

@@ -1,0 +1,1 @@
+void openNewAddress(String url) {}
